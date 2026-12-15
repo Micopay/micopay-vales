@@ -95,7 +95,7 @@ async function vistaInicio() {
   app.innerHTML = `
     <section>
       <span class="etiqueta naranja">Paga con CoDi</span>
-      <h1 style="margin-top:12px">Paga un servicio.<br/>Canjéalo una sola vez.</h1>
+      <h1 style="margin-top:12px">Un pago, un vale,<br/>un servicio.</h1>
       <p class="sub">Compra un vale con CoDi desde la app de tu banco. Sin tarjeta, sin capturas de pantalla y sin revisar pagos a mano: en cuanto el banco confirma, el vale queda listo para canjearse una vez.</p>
     </section>
     <div class="rejilla" id="plantillas"><div class="caja">Cargando servicios…</div></div>

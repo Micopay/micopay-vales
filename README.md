@@ -1,6 +1,6 @@
 # MicoPay Vales
 
-**Paga con CoDi y canjea un servicio una sola vez.** Proyecto para el Hackatón México 2026 (Pey · CoDi).
+**Un pago, un vale, un servicio.** Proyecto para el Hackatón México 2026 (Pey · CoDi).
 
 Un negocio define un vale para su servicio: qué incluye, cuánto cuesta, cuántos vales da cada compra y cuántos días valen. El cliente paga con CoDi desde la app de su banco y recibe sus vales cuando el webhook de Pey confirma el pago. El negocio escanea el vale y entrega el servicio. Un segundo canje del mismo vale se rechaza.
 

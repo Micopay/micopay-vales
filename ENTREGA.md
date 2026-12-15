@@ -4,7 +4,7 @@
 
 ## Nombre del proyecto
 
-**MicoPay Vales: paga con CoDi, canjea un servicio una sola vez**
+**MicoPay Vales: un pago, un vale, un servicio**
 
 ## Descripción (máximo 500 palabras)
 

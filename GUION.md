@@ -68,7 +68,7 @@ Las escenas 1, 3, 5 y 6 son iguales en las dos.
 
 **Pantalla:** logo y lema.
 
-**Voz:** "MicoPay Vales. Paga con CoDi y canjea un servicio una sola vez."
+**Voz:** "MicoPay Vales. Un pago, un vale, un servicio."
 
 ---
 
