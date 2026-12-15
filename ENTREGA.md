@@ -39,7 +39,7 @@ El diseño ya está listo para un canje con prueba de conocimiento cero: el nego
 
 ## Demo pública
 
-- URL: **https://micopay-vales.motelabs.workers.dev** *(hoy en modo demo)*
+- URL: **https://micopay-vales.motelabs.workers.dev** *(cobros CoDi reales de $0.01 con la API de Pey)*
 - No requiere cuenta ni invitación.
 - Código: **https://github.com/Micopay/micopay-vales**
 

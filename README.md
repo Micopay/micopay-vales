@@ -48,7 +48,7 @@ ADMIN_TOKEN=admin-local
 SESIONES_SECRET=cualquier-cadena-larga
 ```
 
-Con `PEY_MODE = "fake"` (el valor de `wrangler.jsonc`) no se llama a Pey: la pantalla del pedido muestra "Simular pago", que manda un webhook firmado por el mismo camino que el real.
+Para desarrollar, cambia `PEY_MODE` a `"fake"` en `wrangler.jsonc` (la demo publicada usa `"live"`). En modo `"fake"` no se llama a Pey: la pantalla del pedido muestra "Simular pago", que manda un webhook firmado por el mismo camino que el real.
 
 ## Publicar con Pey real
 
