@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MicoPay Vales</title>
+    <meta name="description" content="Paga con CoDi y canjea un servicio una sola vez." />
+    <link rel="icon" href="/marca.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/estilos.css" />
+  </head>
+  <body>
+    <header class="barra">
+      <a href="#/" class="marca" aria-label="Inicio">
+        <img src="/logo.svg" alt="MicoPay" height="30" />
+        <span class="sello">Vales</span>
+      </a>
+      <nav>
+        <a href="#/">Comprar</a>
+        <a href="#/canjear">Canjear</a>
+        <a href="#/panel">Negocio</a>
+      </nav>
+    </header>
+    <main id="app" aria-live="polite"></main>
+    <footer class="pie">
+      <span>MicoPay Vales · cobros con CoDi vía <a href="https://pey.mx" target="_blank" rel="noopener">Pey</a></span>
+      <span id="modo-pey"></span>
+    </footer>
+    <script src="/vendor/qrcode.js"></script>
+    <script src="/vendor/jsQR.js" defer></script>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

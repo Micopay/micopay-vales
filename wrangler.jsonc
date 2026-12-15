@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "micopay-vales",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/webhooks/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "micopay-vales",
+      "database_id": "d1839118-30df-4bba-9a41-b6e89d839cd1",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // "fake" no llama a Pey. "live" usa PEY_API_KEY y genera cobros reales.
+    "PEY_MODE": "fake",
+    "PEY_API_URL": "https://api.pey.mx"
+  },
+  "observability": { "enabled": true }
+}

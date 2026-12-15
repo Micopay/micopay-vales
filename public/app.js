@@ -1,0 +1,651 @@
+// MicoPay Vales: pantallas de compra, vale, canje y panel del negocio.
+// Sin dependencias de compilación; las rutas van en el hash (#/...).
+
+const app = document.getElementById("app");
+let detener = []; // limpiezas de la vista actual (intervalos, cámara)
+
+// ── utilidades ──────────────────────────────────────────────────────────────
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const pesos = (centavos) =>
+  (centavos / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
+
+const fecha = (ms) =>
+  new Date(ms).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+const hora = (ms) => new Date(ms).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const agrupar = (codigo) => codigo.match(/.{1,4}/g).join("-");
+
+async function api(ruta, cuerpo, headers = {}) {
+  const res = await fetch(ruta, {
+    method: cuerpo === undefined ? "GET" : "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+  });
+  let datos = {};
+  try {
+    datos = await res.json();
+  } catch {
+    // respuesta vacía o no JSON
+  }
+  return { ok: res.ok, status: res.status, datos };
+}
+
+// Almacenamiento local tolerante a fallos (modo privado, vista previa, etc.).
+const memoria = new Map();
+const guardar = (clave, valor) => {
+  memoria.set(clave, valor);
+  try {
+    localStorage.setItem(clave, JSON.stringify(valor));
+  } catch {
+    // queda solo en memoria
+  }
+};
+const leer = (clave) => {
+  if (memoria.has(clave)) return memoria.get(clave);
+  try {
+    const v = localStorage.getItem(clave);
+    return v ? JSON.parse(v) : null;
+  } catch {
+    return null;
+  }
+};
+
+function qrSvg(texto) {
+  const q = window.qrcode(0, "M");
+  q.addData(texto);
+  q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+
+// ── claves (mismo esquema v1 que src/claves.ts) ─────────────────────────────
+
+const ALFABETO = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function nuevoSecreto() {
+  const datos = crypto.getRandomValues(new Uint8Array(16));
+  let bits = 0, acumulado = 0, salida = "";
+  for (const b of datos) {
+    acumulado = (acumulado << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      salida += ALFABETO[(acumulado >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) salida += ALFABETO[(acumulado << (5 - bits)) & 31];
+  return salida;
+}
+
+async function sha256(texto) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const compromisoDe = (s) => sha256(`micopay-vales:v1:vale:${s}`);
+const normalizar = (c) => String(c || "").toUpperCase().replace(/[\s-]/g, "");
+
+// ── vistas ──────────────────────────────────────────────────────────────────
+
+let salud = { modo_pey: "fake" };
+
+async function vistaInicio() {
+  app.innerHTML = `
+    <section>
+      <span class="etiqueta naranja">Paga con CoDi</span>
+      <h1 style="margin-top:12px">Paga un servicio.<br/>Canjéalo una sola vez.</h1>
+      <p class="sub">Compra un vale con CoDi desde la app de tu banco. Sin tarjeta, sin capturas de pantalla y sin revisar pagos a mano: en cuanto el banco confirma, el vale queda listo para canjearse una vez.</p>
+    </section>
+    <div class="rejilla" id="plantillas"><div class="caja">Cargando servicios…</div></div>
+    <div class="pasos">
+      <div class="paso"><b>1</b>El negocio crea su vale: qué incluye, precio y vigencia.</div>
+      <div class="paso"><b>2</b>Pagas con CoDi. Pey confirma el pago y MicoPay emite tus vales.</div>
+      <div class="paso"><b>3</b>El negocio escanea el vale y entrega el servicio. No se puede usar dos veces.</div>
+    </div>`;
+  const { ok, datos } = await api("/api/plantillas");
+  const cont = document.getElementById("plantillas");
+  if (!ok) {
+    cont.innerHTML = `<div class="caja error-txt">No se pudieron cargar los servicios.</div>`;
+    return;
+  }
+  cont.innerHTML = datos.plantillas
+    .map(
+      (p) => `
+      <article class="caja">
+        <span class="etiqueta ${p.servicio === "sofia" ? "naranja" : "verde"}">${p.servicio === "sofia" ? "Agente de IA" : "Servicio"}</span>
+        <h2 style="margin-top:10px">${esc(p.nombre)}</h2>
+        <p>${esc(p.incluye)}</p>
+        <div class="dato"><span>Precio</span><span>${pesos(p.precio_centavos)}</span></div>
+        <div class="dato"><span>Vales por compra</span><span>${p.vales_por_pedido}</span></div>
+        <div class="dato"><span>Vigencia</span><span>${p.vigencia_dias} días</span></div>
+        <a class="boton ancho" style="margin-top:16px" href="#/comprar/${encodeURIComponent(p.id)}">Comprar con CoDi</a>
+      </article>`,
+    )
+    .join("");
+}
+
+async function vistaComprar(plantillaId) {
+  const { datos } = await api("/api/plantillas");
+  const p = (datos.plantillas || []).find((x) => x.id === plantillaId);
+  if (!p) {
+    app.innerHTML = `<div class="caja"><h2>Servicio no encontrado</h2><a class="boton" href="#/">Ver servicios</a></div>`;
+    return;
+  }
+  app.innerHTML = `
+    <div class="caja" style="max-width:560px;margin:0 auto">
+      <span class="etiqueta verde">Resumen</span>
+      <h2 style="margin-top:10px">${esc(p.nombre)}</h2>
+      <p>${esc(p.incluye)}</p>
+      <div class="precio">${pesos(p.precio_centavos)}</div>
+      <div class="dato"><span>Recibes</span><span>${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} de un solo uso</span></div>
+      <div class="dato"><span>Vigencia</span><span>${p.vigencia_dias} días desde el pago</span></div>
+      <p class="aviso">Tus vales se generan en este dispositivo. MicoPay solo guarda su huella, nunca el código.</p>
+      <button class="boton ancho" id="pagar">Pagar con CoDi</button>
+      <p class="error-txt" id="err"></p>
+    </div>`;
+  document.getElementById("pagar").onclick = async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = "Generando cobro CoDi…";
+    const secretos = Array.from({ length: p.vales_por_pedido }, nuevoSecreto);
+    const compromisos = await Promise.all(secretos.map(compromisoDe));
+    const r = await api("/api/pedidos", { plantilla_id: p.id, compromisos });
+    if (!r.ok) {
+      document.getElementById("err").textContent = r.datos.mensaje || "No se pudo crear el cobro.";
+      e.target.disabled = false;
+      e.target.textContent = "Pagar con CoDi";
+      return;
+    }
+    guardar(`pedido:${r.datos.pedido.id}`, { secretos, qr: r.datos.qr, pedido: r.datos.pedido, plantilla: p });
+    location.hash = `#/pedido/${r.datos.pedido.id}`;
+  };
+}
+
+function htmlVales(guardado) {
+  const total = guardado.secretos.length;
+  return guardado.secretos
+    .map(
+      (s, i) => `
+      <div class="vale">
+        <div class="qr">${qrSvg(s)}</div>
+        <div>
+          <span class="etiqueta verde">Vale ${i + 1} de ${total}</span>
+          <h3 style="margin-top:8px">${esc(guardado.plantilla.nombre)}</h3>
+          <div class="codigo">${agrupar(s)}</div>
+          <div class="acciones" style="margin-top:8px">
+            <a class="boton claro" target="_blank" rel="noopener"
+               href="https://wa.me/?text=${encodeURIComponent(`Te mando un vale de MicoPay para "${guardado.plantilla.nombre}". Código: ${agrupar(s)}. Se canjea una sola vez.`)}">WhatsApp</a>
+            <button class="boton claro" data-copiar="${s}">Copiar</button>
+            <button class="boton claro" data-canjear="${s}">Canjear</button>
+          </div>
+        </div>
+      </div>`,
+    )
+    .join("");
+}
+
+async function vistaPedido(id) {
+  const guardado = leer(`pedido:${id}`);
+  app.innerHTML = `
+    <div class="dos">
+      <section id="principal"></section>
+      <aside class="bitacora">
+        <h3>Registro de eventos</h3>
+        <ol id="eventos"><li class="espera">Esperando…</li></ol>
+      </aside>
+    </div>`;
+  const principal = document.getElementById("principal");
+
+  if (!guardado) {
+    principal.innerHTML = `<div class="caja"><h2>Este pedido no se creó en este dispositivo</h2>
+      <p>Los vales solo se pueden ver en el dispositivo donde se compraron.</p><a class="boton" href="#/">Ver servicios</a></div>`;
+  }
+
+  let estadoMostrado = null;
+  const pintarPendiente = () => {
+    const imagen = guardado.qr.imagen_png_base64
+      ? `<img alt="QR CoDi" src="data:image/png;base64,${guardado.qr.imagen_png_base64}" />`
+      : qrSvg(guardado.qr.codigo);
+    principal.innerHTML = `
+      <div class="caja">
+        <span class="etiqueta naranja">Cobro CoDi</span>
+        <h2 style="margin-top:10px">${esc(guardado.plantilla.nombre)}</h2>
+        <div class="precio">${pesos(guardado.pedido.importe_centavos)}</div>
+        <p>Abre la app de tu banco, elige <b>CoDi</b> y escanea este código.</p>
+        <div class="qr">${imagen}</div>
+        <p>Vence en <span class="cuenta-atras" id="cuenta"></span></p>
+        ${salud.modo_pey === "fake" ? `<button class="boton naranja ancho" id="simular">Simular pago (modo demo)</button>` : ""}
+        <p class="aviso">Esta pantalla cambia sola cuando el banco confirma el pago. No necesitas mandar captura.</p>
+      </div>`;
+    const sim = document.getElementById("simular");
+    if (sim) {
+      sim.onclick = async () => {
+        sim.disabled = true;
+        await api("/api/dev/simular-pago", { pedido_id: id });
+        refrescar();
+      };
+    }
+  };
+  const pintarPagado = () => {
+    principal.innerHTML = `
+      <div class="caja" style="margin-bottom:24px">
+        <span class="etiqueta verde">Pagado</span>
+        <h2 style="margin-top:10px">¡Listo! Tus vales están activos</h2>
+        <p>Cada vale se canjea una sola vez. Mándalo a quien lo va a usar o guárdalo.</p>
+      </div>
+      ${htmlVales(guardado)}`;
+    principal.querySelectorAll("[data-copiar]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(agrupar(b.dataset.copiar));
+          b.textContent = "Copiado";
+        } catch {
+          b.textContent = "No se pudo copiar";
+        }
+      };
+    });
+    principal.querySelectorAll("[data-canjear]").forEach((b) => {
+      b.onclick = () => {
+        memoria.set("canje:prellenado", b.dataset.canjear); // nunca en la URL
+        location.hash = "#/canjear";
+      };
+    });
+  };
+
+  const lista = document.getElementById("eventos");
+  async function refrescar() {
+    const { ok, datos } = await api(`/api/pedidos/${id}/eventos`);
+    if (!ok) {
+      lista.innerHTML = `<li class="no">No se encontró el pedido.</li>`;
+      return;
+    }
+    lista.innerHTML =
+      datos.eventos
+        .map((e) => `<li class="${e.tipo === "pago_no_aplicado" ? "no" : "ok"}"><time>${hora(e.en)}</time><span>${esc(e.texto)}</span></li>`)
+        .join("") + (datos.estado === "pendiente" ? `<li class="espera"><time>··:··:··</time><span>Esperando el pago…</span></li>` : "");
+    if (guardado && datos.estado !== estadoMostrado) {
+      estadoMostrado = datos.estado;
+      if (datos.estado === "pagado") pintarPagado();
+      else if (datos.estado === "pendiente") pintarPendiente();
+      else principal.innerHTML = `<div class="caja"><h2>No se pudo generar el cobro</h2><a class="boton" href="#/">Intentar de nuevo</a></div>`;
+    }
+    if (guardado && datos.estado === "pendiente") {
+      const c = document.getElementById("cuenta");
+      if (c && datos.qr_vence_en) {
+        const s = Math.max(0, Math.round((datos.qr_vence_en - Date.now()) / 1000));
+        c.textContent = s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "vencido: vuelve a comprar";
+      }
+    }
+  }
+  await refrescar();
+  const intervalo = setInterval(refrescar, 2000);
+  detener.push(() => clearInterval(intervalo));
+}
+
+async function vistaCanjear() {
+  app.innerHTML = `
+    <div class="dos">
+      <section>
+        <span class="etiqueta verde">Para el negocio</span>
+        <h1 style="margin-top:12px">Canjear vale</h1>
+        <p class="sub">Escanea el código del cliente o escríbelo. El vale se valida al instante.</p>
+        <div class="caja">
+          <div class="camara oculto" id="camara"><video id="video" playsinline muted></video><div class="mira"></div></div>
+          <button class="boton ancho" id="escanear">Escanear con la cámara</button>
+          <label for="codigo">O escribe el código</label>
+          <input id="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XX" />
+          <button class="boton claro ancho" style="margin-top:12px" id="validar">Validar</button>
+        </div>
+      </section>
+      <section id="resultado"></section>
+    </div>`;
+  const input = document.getElementById("codigo");
+  const prellenado = memoria.get("canje:prellenado");
+  memoria.delete("canje:prellenado");
+  document.getElementById("validar").onclick = () => validar(input.value);
+  input.onkeydown = (e) => e.key === "Enter" && validar(input.value);
+  document.getElementById("escanear").onclick = iniciarCamara;
+  if (prellenado) {
+    input.value = agrupar(prellenado);
+    validar(prellenado);
+  }
+}
+
+async function iniciarCamara() {
+  const caja = document.getElementById("camara");
+  const video = document.getElementById("video");
+  let flujo;
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  } catch {
+    document.getElementById("resultado").innerHTML = `<div class="estado error"><div class="grande">Sin cámara</div><p>Escribe el código a mano.</p></div>`;
+    return;
+  }
+  caja.classList.remove("oculto");
+  video.srcObject = flujo;
+  await video.play();
+  const apagar = () => {
+    flujo.getTracks().forEach((t) => t.stop());
+    caja.classList.add("oculto");
+  };
+  detener.push(apagar);
+
+  const detector = "BarcodeDetector" in window ? new window.BarcodeDetector({ formats: ["qr_code"] }) : null;
+  const lienzo = document.createElement("canvas");
+  const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+  let activo = true;
+  detener.push(() => (activo = false));
+  const ciclo = async () => {
+    if (!activo) return;
+    let texto = null;
+    if (video.readyState >= 2) {
+      if (detector) {
+        const r = await detector.detect(video).catch(() => []);
+        texto = r[0]?.rawValue ?? null;
+      } else if (window.jsQR) {
+        lienzo.width = video.videoWidth;
+        lienzo.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        const img = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
+        texto = window.jsQR(img.data, img.width, img.height)?.data ?? null;
+      }
+    }
+    if (texto && /^[0-9A-Za-z-\s]{26,40}$/.test(texto)) {
+      activo = false;
+      apagar();
+      document.getElementById("codigo").value = agrupar(normalizar(texto));
+      validar(texto);
+      return;
+    }
+    requestAnimationFrame(ciclo);
+  };
+  ciclo();
+}
+
+function claveOperacion(huella) {
+  return `operacion:${huella.slice(0, 24)}`;
+}
+
+async function validar(texto) {
+  const codigo = normalizar(texto);
+  const res = document.getElementById("resultado");
+  if (codigo.length !== 26) {
+    res.innerHTML = `<div class="estado error"><div class="grande">Código incompleto</div><p>Revisa que tenga 26 caracteres.</p></div>`;
+    return;
+  }
+  res.innerHTML = `<div class="estado"><p>Validando…</p></div>`;
+  const { status, datos } = await api("/api/vales/consultar", { codigo });
+  if (status === 404 || datos.estado === "invalido") {
+    res.innerHTML = `<div class="estado error"><span class="etiqueta">Inválido</span><div class="grande">No existe</div><p>Este código no corresponde a ningún vale.</p></div>`;
+    return;
+  }
+  if (datos.estado === "usado") {
+    const propia = leer(claveOperacion(await compromisoDe(codigo)));
+    res.innerHTML = `<div class="estado usado"><span class="etiqueta naranja">Rechazado</span><div class="grande">Ya usado</div>
+      <p>Este vale se canjeó el <b>${fecha(datos.usado_en)}</b> y no se puede usar dos veces.</p></div>
+      ${propia ? `<div class="caja" style="margin-top:24px"><p>Este dispositivo hizo ese canje. Si el servicio no se entregó, puedes reanudarlo sin gastar otro vale.</p>
+        <button class="boton claro ancho" id="reanudar">Reanudar mi canje</button></div>` : ""}`;
+    if (propia) {
+      document.getElementById("reanudar").onclick = async () => {
+        const r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: propia });
+        if (r.ok) mostrarCanjeado(r.datos);
+      };
+    }
+    return;
+  }
+  if (datos.estado === "pendiente") {
+    res.innerHTML = `<div class="estado error"><div class="grande">Sin pagar</div><p>El pago de este vale todavía no se confirma.</p></div>`;
+    return;
+  }
+  if (datos.estado === "vencido") {
+    res.innerHTML = `<div class="estado error"><div class="grande">Vencido</div><p>Este vale venció el ${fecha(datos.vence_en)}.</p></div>`;
+    return;
+  }
+
+  const huella = await compromisoDe(codigo);
+  const pidePregunta = datos.servicio === "catalogo";
+  res.innerHTML = `
+    <div class="estado valido">
+      <span class="etiqueta verde">Válido</span>
+      <div class="grande">Disponible</div>
+      <p><b>${esc(datos.plantilla)}</b> · vence el ${fecha(datos.vence_en)}</p>
+    </div>
+    <div class="caja" style="margin-top:24px">
+      ${pidePregunta ? `<label for="consulta">¿Qué refacción buscas?</label><input id="consulta" placeholder="Ej. balatas para Tsuru 2015" />` : ""}
+      <button class="boton ancho" style="margin-top:14px" id="canjear">Canjear vale</button>
+      <p class="error-txt" id="err-canje"></p>
+    </div>
+    <div id="servicio"></div>`;
+  document.getElementById("canjear").onclick = (e) => canjear(e.target, codigo, huella, pidePregunta);
+}
+
+async function canjear(boton, codigo, huella, pidePregunta) {
+  const consulta = pidePregunta ? document.getElementById("consulta").value.trim() : undefined;
+  const err = document.getElementById("err-canje");
+  if (pidePregunta && consulta.length < 2) {
+    err.textContent = "Escribe qué refacción buscas.";
+    return;
+  }
+  // La operación se guarda antes de enviar: si la red falla, reintentar
+  // reanuda la MISMA operación y no gasta otro vale.
+  const clave = claveOperacion(huella);
+  let operacion = leer(clave);
+  if (!operacion) {
+    operacion = `op_${crypto.randomUUID()}`;
+    guardar(clave, operacion);
+  }
+  boton.disabled = true;
+  boton.textContent = "Canjeando…";
+  let r;
+  try {
+    r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: operacion, consulta });
+  } catch {
+    boton.disabled = false;
+    boton.textContent = "Reintentar (no gasta otro vale)";
+    err.textContent = "Se perdió la conexión.";
+    return;
+  }
+  if (r.status === 409 && r.datos.error === "ya_usado") {
+    document.getElementById("resultado").innerHTML = `<div class="estado usado"><span class="etiqueta naranja">Rechazado</span><div class="grande">Ya usado</div>
+      <p>Este vale se canjeó el <b>${fecha(r.datos.usado_en)}</b> y no se puede usar dos veces.</p></div>`;
+    return;
+  }
+  if (!r.ok) {
+    boton.disabled = false;
+    boton.textContent = "Reintentar";
+    err.textContent = r.datos.mensaje || "No se pudo canjear.";
+    return;
+  }
+  mostrarCanjeado(r.datos);
+}
+
+function mostrarCanjeado(datos) {
+  document.getElementById("resultado").innerHTML = `<div class="estado valido"><span class="etiqueta verde">Canjeado</span>
+    <div class="grande">${datos.servicio.tipo === "sofia" ? "Vale canjeado" : "Servicio entregado"}</div><p>${fecha(datos.usado_en)} · este vale ya no se puede volver a usar.</p></div><div id="servicio"></div>`;
+  const s = datos.servicio;
+  document.getElementById("servicio").innerHTML =
+    s.tipo === "catalogo"
+      ? `<div class="caja" style="margin-top:24px">
+          <h3>Resultado para “${esc(s.consulta)}”</h3>
+          ${s.resultados.length === 0 ? "<p>No encontramos esa refacción en el catálogo.</p>" : ""}
+          ${s.resultados
+            .map(
+              (x) => `
+            <div style="margin-top:14px">
+              <b>${esc(x.pieza)}</b> · <span class="etiqueta">${esc(x.numeroParte)}</span>
+              <div style="color:var(--tinta-suave);font-size:14px">${esc(x.vehiculos.join(", "))}</div>
+              <table><tr><th>Proveedor</th><th>Precio</th></tr>
+              ${x.proveedores.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${pesos(p.precio * 100)}</td></tr>`).join("")}</table>
+            </div>`,
+            )
+            .join("")}
+          <p class="aviso" style="margin-top:14px">${esc(s.aviso)}</p>
+        </div>`
+      : htmlSofia(s);
+  const formulario = document.getElementById("form-sofia");
+  if (formulario) formulario.elements.pase.value = s.pase; // el pase va en el cuerpo del POST, nunca en la URL
+  const otro = document.createElement("div");
+  otro.className = "acciones";
+  otro.innerHTML = `<a class="boton claro" href="#/canjear" id="otro">Canjear otro vale</a>`;
+  document.getElementById("servicio").append(otro);
+  document.getElementById("otro").onclick = (e) => {
+    e.preventDefault();
+    render(true);
+  };
+}
+
+function htmlSofia(s) {
+  if (s.estado === "iniciada") {
+    return `<div class="caja" style="margin-top:24px"><h3>La conversación con SofIA ya se abrió</h3>
+      <p>Este vale ya abrió su sesión. Si se cortó, vuelve a la pestaña de SofIA: la sesión dura hasta las ${hora(s.sesion_vence_en)}.</p></div>`;
+  }
+  if (!s.url) {
+    return `<div class="caja" style="margin-top:24px"><h3>SofIA no está conectada</h3><p>El vale quedó canjeado. Reintenta en unos minutos con el mismo código: no se gasta otro vale.</p></div>`;
+  }
+  return `<div class="caja" style="margin-top:24px">
+      <span class="etiqueta naranja">Agente de IA</span>
+      <h3 style="margin-top:8px">Tu conversación con SofIA está lista</h3>
+      <p>Tienes hasta las <b>${hora(s.pase_vence_en)}</b> para abrirla. Si algo falla, vuelve a canjear este mismo vale desde este dispositivo: se reanuda sin gastar otro.</p>
+      <form id="form-sofia" method="post" action="${esc(s.url)}" target="_blank">
+        <input type="hidden" name="pase" />
+        <button class="boton naranja ancho">Hablar con SofIA</button>
+      </form>
+    </div>`;
+}
+
+async function vistaPanel() {
+  const base = location.origin;
+  app.innerHTML = `
+    <span class="etiqueta verde">Panel del negocio</span>
+    <h1 style="margin-top:12px">Tus vales</h1>
+    <p class="sub">Crea un vale para tu servicio, comparte el enlace y recibe el pago directo en tu cuenta con CoDi.</p>
+    <div class="dos">
+      <section>
+        <div class="caja">
+          <h2>Cuenta de Pey</h2>
+          <div class="dato"><span>Estado</span><span>${salud.modo_pey === "live" ? "Conectada · producción" : "Conectada · modo demo"}</span></div>
+          <div class="dato"><span>El dinero llega a</span><span>Tu cuenta CoDi, directo</span></div>
+          <div class="dato"><span>MicoPay toca el dinero</span><span>Nunca</span></div>
+        </div>
+        <div class="caja" id="lista"><h2>Plantillas activas</h2><p>Cargando…</p></div>
+      </section>
+      <section>
+        <form class="caja" id="nueva">
+          <h2>Nueva plantilla</h2>
+          <label for="f-nombre">Nombre del vale</label><input id="f-nombre" required maxlength="80" placeholder="Ej. 10 viajes" />
+          <label for="f-incluye">Qué incluye</label><input id="f-incluye" required maxlength="300" placeholder="Ej. Un viaje por vale" />
+          <div class="fila">
+            <div><label for="f-precio">Precio (MXN)</label><input id="f-precio" required type="number" min="0.01" step="0.01" value="0.01" /></div>
+            <div><label for="f-vales">Vales por compra</label><input id="f-vales" required type="number" min="1" max="20" value="2" /></div>
+          </div>
+          <div class="fila">
+            <div><label for="f-vigencia">Vigencia (días)</label><input id="f-vigencia" required type="number" min="1" max="365" value="30" /></div>
+            <div><label for="f-servicio">Qué entrega el canje</label>
+              <select id="f-servicio"><option value="catalogo">Consulta al catálogo</option><option value="sofia">Conversación con SofIA</option></select></div>
+          </div>
+          <label for="f-token">Token de administración</label><input id="f-token" type="password" required autocomplete="off" />
+          <button class="boton ancho" style="margin-top:16px">Crear vale</button>
+          <p id="f-msg"></p>
+        </form>
+        <div class="caja">
+          <h2>Intégralo como quieras</h2>
+          <h3>1 · Sin programar</h3>
+          <p>Comparte el enlace o imprime su QR. Canjeas desde tu celular en <b>Canjear</b>.</p>
+          <h3>2 · Botón en tu sitio</h3>
+          <pre>&lt;a href="${esc(base)}/#/comprar/TU-PLANTILLA"&gt;Comprar con CoDi&lt;/a&gt;</pre>
+          <h3>3 · API y webhooks</h3>
+          <pre>POST ${esc(base)}/api/pedidos
+{ "plantilla_id": "TU-PLANTILLA", "compromisos": [...] }
+
+POST ${esc(base)}/api/canjes
+{ "modo": "codigo", "codigo": "…", "operacion_id": "…" }</pre>
+        </div>
+      </section>
+    </div>`;
+
+  const pintarLista = async () => {
+    const { datos } = await api("/api/plantillas");
+    document.getElementById("lista").innerHTML =
+      `<h2>Plantillas activas</h2>` +
+      (datos.plantillas || [])
+        .map(
+          (p) => `
+        <div style="border-top:2px solid var(--papel-2);padding:12px 0">
+          <b>${esc(p.nombre)}</b> · ${pesos(p.precio_centavos)} · ${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} · ${p.vigencia_dias} días
+          <div class="codigo" style="font-size:12px">${esc(base)}/#/comprar/${esc(p.id)}</div>
+        </div>`,
+        )
+        .join("");
+  };
+  pintarLista();
+
+  const token = document.getElementById("f-token");
+  try {
+    token.value = sessionStorage.getItem("admin") || "";
+  } catch {
+    // sin sessionStorage
+  }
+  document.getElementById("nueva").onsubmit = async (e) => {
+    e.preventDefault();
+    const nombre = document.getElementById("f-nombre").value.trim();
+    const id = nombre
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 36) || "vale";
+    const cuerpo = {
+      id: `${id}-${Math.random().toString(36).slice(2, 6)}`,
+      nombre,
+      incluye: document.getElementById("f-incluye").value.trim(),
+      precio_centavos: Math.round(Number(document.getElementById("f-precio").value) * 100),
+      vales_por_pedido: Number(document.getElementById("f-vales").value),
+      vigencia_dias: Number(document.getElementById("f-vigencia").value),
+      servicio: document.getElementById("f-servicio").value,
+    };
+    try {
+      sessionStorage.setItem("admin", token.value);
+    } catch {
+      // sin sessionStorage
+    }
+    const r = await api("/api/plantillas", cuerpo, { authorization: `Bearer ${token.value}` });
+    const msg = document.getElementById("f-msg");
+    if (r.ok) {
+      msg.innerHTML = `<b>Listo.</b> Enlace de compra: <a href="#/comprar/${esc(cuerpo.id)}">${esc(base)}/#/comprar/${esc(cuerpo.id)}</a>`;
+      e.target.reset();
+      token.value = sessionStorage.getItem("admin") || "";
+      pintarLista();
+    } else {
+      msg.innerHTML = `<span class="error-txt">${esc(r.datos.mensaje || "No se pudo crear.")}</span>`;
+    }
+  };
+}
+
+// ── enrutador ───────────────────────────────────────────────────────────────
+
+async function render(forzar) {
+  detener.forEach((f) => f());
+  detener = [];
+  const ruta = location.hash.replace(/^#/, "") || "/";
+  document.querySelectorAll(".barra nav a").forEach((a) => {
+    const destino = a.getAttribute("href").slice(1);
+    a.classList.toggle("activo", destino === "/" ? ruta === "/" || ruta.startsWith("/comprar") || ruta.startsWith("/pedido") : ruta.startsWith(destino));
+  });
+  window.scrollTo(0, 0);
+  let m;
+  if ((m = ruta.match(/^\/comprar\/([\w-]+)$/))) return vistaComprar(decodeURIComponent(m[1]));
+  if ((m = ruta.match(/^\/pedido\/(ped_[0-9A-Z]{16})$/))) return vistaPedido(m[1]);
+  if (ruta === "/canjear" || forzar === true) return vistaCanjear();
+  if (ruta === "/panel") return vistaPanel();
+  return vistaInicio();
+}
+
+(async () => {
+  const r = await api("/api/salud").catch(() => null);
+  if (r?.ok) salud = r.datos;
+  document.getElementById("modo-pey").textContent = salud.modo_pey === "live" ? "Pey: producción" : "Pey: modo demo (sin cobros reales)";
+  window.addEventListener("hashchange", render);
+  render();
+})();
