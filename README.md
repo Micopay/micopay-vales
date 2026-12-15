@@ -22,6 +22,17 @@ Un link de pago solo cobra. Un vale une el pago con la entrega: quien lo present
 
 Los códigos de los vales se generan en el navegador del comprador. El servidor guarda solo `SHA-256("micopay-vales:v1:vale:" + código)` y, al canjear, un nullifier separado (`…:usado:`). Así la huella del vale queda separada de la marca de "usado". Con un canje con prueba de conocimiento cero, el negocio sabría que el vale es válido y no se ha usado sin poder ligarlo con la compra; el esquema (`esquema`, `lote`, `modo`) ya está preparado para agregarlo sin reescribir. Detalles en [docs/DISEÑO.md](docs/DISEÑO.md#6-camino-a-conocimiento-cero-sin-reescribir).
 
+## Conectar un servicio en línea (ejemplo: SofIA)
+
+Un vale de `servicio: "sofia"` abre una sesión en un servicio externo, como la demo del agente de voz SofIA de Mote Labs. Se conecta y se desconecta sin cambiar código:
+
+1. Al canjear, MicoPay Vales genera un **pase** de un solo uso y guarda solo su huella. La pantalla lo manda por **POST de formulario** a `SOFIA_DEMO_URL`; nunca va en la URL.
+2. El servicio externo llama a `POST /api/sesiones/iniciar` con el pase (`Authorization: Bearer <SOFIA_SECRET>`) y recibe un `sesion_token` que dura 10 minutos. Un pase abre una sola sesión.
+3. En cada acceso, incluido el WebSocket de voz, el servicio valida el token con `POST /api/sesiones/validar`.
+4. Reanudar el canje en el mismo dispositivo devuelve el mismo pase mientras no se haya usado. Nunca abre una segunda sesión ni gasta otro vale.
+
+**Conectar:** define `SOFIA_DEMO_URL` y el secreto `SOFIA_SECRET`, y crea una plantilla con `"servicio": "sofia"`. **Desconectar:** quita `SOFIA_DEMO_URL` (el canje muestra "SofIA no está conectada") y desactiva la plantilla.
+
 ## Estructura
 
 | Ruta | Qué hay |
