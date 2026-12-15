@@ -98,17 +98,21 @@ const normalizar = (c) => String(c || "").toUpperCase().replace(/[\s-]/g, "");
 let salud = { modo_pey: "fake" };
 
 async function vistaInicio() {
+  // Portada pensada para caber en una pantalla (demo sin desplazarse):
+  // en escritorio, texto y pasos a la izquierda y los vales a la derecha.
   app.innerHTML = `
-    <section>
-      <span class="etiqueta naranja">Paga con CoDi</span>
-      <h1 style="margin-top:12px">Un pago, un vale,<br/>un servicio.</h1>
-      <p class="sub">Compra un vale con CoDi desde la app de tu banco. Sin tarjeta, sin capturas de pantalla y sin revisar pagos a mano: en cuanto el banco confirma, el vale queda listo para canjearse una vez.</p>
-    </section>
-    <div class="rejilla" id="plantillas"><div class="caja">Cargando servicios…</div></div>
-    <div class="pasos">
-      <div class="paso"><b>1</b>El negocio crea su vale: qué incluye, precio y vigencia.</div>
-      <div class="paso"><b>2</b>Pagas con CoDi. Pey confirma el pago y MicoPay emite tus vales.</div>
-      <div class="paso"><b>3</b>El negocio escanea el vale y entrega el servicio. No se puede usar dos veces.</div>
+    <div class="portada">
+      <section>
+        <span class="etiqueta naranja">Paga con CoDi</span>
+        <h1 style="margin-top:12px">Un pago, un vale,<br/>un servicio.</h1>
+        <p class="sub">Compra un vale con CoDi desde la app de tu banco. En cuanto el banco confirma, el vale queda listo para canjearse una sola vez.</p>
+        <ol class="pasos-cortos">
+          <li><b>1</b><span class="largo">El negocio crea su vale: qué incluye, precio y vigencia.</span><span class="corto">El negocio crea el vale</span></li>
+          <li><b>2</b><span class="largo">Pagas con CoDi. Pey confirma el pago y MicoPay emite tus vales.</span><span class="corto">Pagas con CoDi</span></li>
+          <li><b>3</b><span class="largo">El negocio escanea el vale y entrega el servicio. No se usa dos veces.</span><span class="corto">Se canjea una vez</span></li>
+        </ol>
+      </section>
+      <div class="vales-portada" id="plantillas"><div class="caja">Cargando servicios…</div></div>
     </div>`;
   const { ok, datos } = await api("/api/plantillas");
   const cont = document.getElementById("plantillas");
@@ -123,10 +127,12 @@ async function vistaInicio() {
         <span class="etiqueta ${p.servicio === "sofia" ? "naranja" : "verde"}">${p.servicio === "sofia" ? "Agente de IA" : "Servicio"}</span>
         <h2 style="margin-top:10px">${esc(p.nombre)}</h2>
         <p>${esc(p.incluye)}</p>
-        <div class="dato"><span>Precio</span><span>${pesos(p.precio_centavos)}</span></div>
-        <div class="dato"><span>Vales por compra</span><span>${p.vales_por_pedido}</span></div>
-        <div class="dato"><span>Vigencia</span><span>${p.vigencia_dias} días</span></div>
-        <a class="boton ancho" style="margin-top:16px" href="#/comprar/${encodeURIComponent(p.id)}">Comprar con CoDi</a>
+        <div class="cifras">
+          <div><span>Precio</span><b>${pesos(p.precio_centavos)}</b></div>
+          <div><span>Vales</span><b>${p.vales_por_pedido}</b></div>
+          <div><span>Vigencia</span><b>${p.vigencia_dias} días</b></div>
+        </div>
+        <a class="boton ancho" style="margin-top:14px" href="#/comprar/${encodeURIComponent(p.id)}">Comprar con CoDi</a>
       </article>`,
     )
     .join("");

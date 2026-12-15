@@ -258,3 +258,41 @@ pre {
 .error-txt { color: var(--rojo); font-weight: 700; }
 .oculto { display: none !important; }
 .cuenta-atras { font-family: "JetBrains Mono", monospace; font-weight: 600; }
+
+/* Portada: cabe en una pantalla sin desplazarse. */
+main:has(.portada) { padding-top: 20px; padding-bottom: 20px; }
+.portada { display: grid; gap: 28px; align-items: center; }
+.portada .sub { margin-bottom: 20px; }
+@media (min-width: 860px) {
+  .portada { grid-template-columns: 1.15fr 0.85fr; gap: 48px; min-height: calc(100vh - 150px); }
+  .vales-portada { gap: 16px; }
+  .vales-portada .caja { padding: 16px 18px; }
+  .vales-portada h2 { font-size: 22px; margin-bottom: 8px; }
+  .vales-portada p { font-size: 15px; line-height: 1.4; }
+}
+.pasos-cortos .corto { display: none; }
+.pasos-cortos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pasos-cortos li { display: flex; gap: 12px; align-items: center; border: var(--borde); background: var(--papel); padding: 10px 14px; font-size: 15px; line-height: 1.35; }
+.pasos-cortos b { font-size: 26px; font-weight: 900; color: var(--naranja); flex: none; width: 18px; }
+.vales-portada { display: grid; gap: 20px; }
+.vales-portada .caja + .caja { margin-top: 0; }
+.vales-portada p { margin: 0 0 12px; }
+.cifras { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 2px dashed var(--papel-2); border-bottom: 2px dashed var(--papel-2); }
+.cifras div { padding: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.cifras span { font-size: 13px; color: var(--tinta-suave); }
+.cifras b { font-size: 18px; font-weight: 900; }
+@media (max-width: 520px) {
+  main:has(.portada) { padding-top: 16px; padding-bottom: 16px; }
+  .portada { gap: 20px; }
+  .portada h1 { font-size: 34px; margin-bottom: 8px; }
+  .portada .sub { font-size: 16px; margin-bottom: 14px; }
+  /* En el teléfono los pasos van en una fila, con su versión corta. */
+  .pasos-cortos { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .pasos-cortos li { flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; font-size: 13px; font-weight: 700; }
+  .pasos-cortos b { font-size: 20px; width: auto; }
+  .pasos-cortos .largo { display: none; }
+  .pasos-cortos .corto { display: inline; }
+  .portada h2 { font-size: 21px; margin-bottom: 8px; }
+  body:has(.portada) .pie { padding: 8px 12px; font-size: 12px; gap: 2px 8px; }
+  .vales-portada .caja { padding: 16px; }
+}
