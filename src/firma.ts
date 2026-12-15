@@ -4,23 +4,32 @@
 
 const TOLERANCIA_S = 5 * 60;
 
-function base64ABytes(b64: string): Uint8Array {
-  const binario = atob(b64);
-  return Uint8Array.from(binario, (c) => c.charCodeAt(0));
+function base64ABytes(b64: string): Uint8Array | null {
+  try {
+    const normal = b64.replace(/-/g, "+").replace(/_/g, "/");
+    const binario = atob(normal + "=".repeat((4 - (normal.length % 4)) % 4));
+    return Uint8Array.from(binario, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
 }
 
 function bytesABase64(bytes: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
 }
 
-async function hmac(secreto: string, contenido: string): Promise<string> {
-  const llave = await crypto.subtle.importKey(
-    "raw",
-    base64ABytes(secreto.startsWith("whsec_") ? secreto.slice(6) : secreto),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+// Pey no documenta el formato de su secreto. Standard Webhooks dice "whsec_" +
+// base64; si no lo es, se prueban sus bytes tal cual. Solo cambia QUÉ llave se
+// usa: la firma tiene que cuadrar igual con alguna de ellas.
+function llavesPosibles(secreto: string): Uint8Array[] {
+  const sinPrefijo = secreto.startsWith("whsec_") ? secreto.slice(6) : secreto;
+  const texto = new TextEncoder();
+  const llaves = [base64ABytes(sinPrefijo), texto.encode(sinPrefijo), texto.encode(secreto)];
+  return llaves.filter((l): l is Uint8Array => l !== null && l.length > 0);
+}
+
+async function hmac(llaveBytes: Uint8Array, contenido: string): Promise<string> {
+  const llave = await crypto.subtle.importKey("raw", llaveBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return bytesABase64(await crypto.subtle.sign("HMAC", llave, new TextEncoder().encode(contenido)));
 }
 
@@ -39,17 +48,25 @@ export async function verificarFirma(
   cuerpo: string,
   ahoraMs: number,
 ): Promise<ResultadoFirma> {
-  const id = headers.get("webhook-id");
-  const marca = headers.get("webhook-timestamp");
-  const firmas = headers.get("webhook-signature");
+  // Los encabezados de Standard Webhooks; algunas librerías usan el prefijo svix-.
+  const leer = (nombre: string) => headers.get(`webhook-${nombre}`) ?? headers.get(`svix-${nombre}`);
+  const id = leer("id");
+  const marca = leer("timestamp");
+  const firmas = leer("signature");
   if (!id || !marca || !firmas) return { ok: false, motivo: "faltan_encabezados" };
   if (!/^\d+$/.test(marca)) return { ok: false, motivo: "marca_invalida" };
-  if (Math.abs(ahoraMs / 1000 - Number(marca)) > TOLERANCIA_S) return { ok: false, motivo: "marca_fuera_de_tiempo" };
+  const marcaS = Number(marca) > 1e11 ? Number(marca) / 1000 : Number(marca); // por si llega en milisegundos
+  if (Math.abs(ahoraMs / 1000 - marcaS) > TOLERANCIA_S) return { ok: false, motivo: "marca_fuera_de_tiempo" };
 
-  const esperada = await hmac(secreto, `${id}.${marca}.${cuerpo}`);
-  for (const parte of firmas.split(" ")) {
-    const [version, valor] = parte.split(",", 2);
-    if (version === "v1" && valor && igualesEnTiempoConstante(valor, esperada)) return { ok: true, webhookId: id };
+  const contenido = `${id}.${marca}.${cuerpo}`;
+  const recibidas = firmas
+    .split(" ")
+    .map((parte) => parte.split(",", 2))
+    .filter(([version, valor]) => version === "v1" && valor)
+    .map(([, valor]) => valor);
+  for (const llave of llavesPosibles(secreto)) {
+    const esperada = await hmac(llave, contenido);
+    if (recibidas.some((valor) => igualesEnTiempoConstante(valor, esperada))) return { ok: true, webhookId: id };
   }
   return { ok: false, motivo: "firma_invalida" };
 }
@@ -60,6 +77,6 @@ export async function firmar(secreto: string, id: string, marcaS: number, cuerpo
     "content-type": "application/json",
     "webhook-id": id,
     "webhook-timestamp": String(marcaS),
-    "webhook-signature": `v1,${await hmac(secreto, `${id}.${marcaS}.${cuerpo}`)}`,
+    "webhook-signature": `v1,${await hmac(llavesPosibles(secreto)[0], `${id}.${marcaS}.${cuerpo}`)}`,
   });
 }

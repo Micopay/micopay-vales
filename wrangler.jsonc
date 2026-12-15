@@ -18,7 +18,7 @@
   ],
   "vars": {
     // "fake" no llama a Pey. "live" usa PEY_API_KEY y genera cobros reales.
-    "PEY_MODE": "fake",
+    "PEY_MODE": "live",
     "PEY_API_URL": "https://api.pey.mx"
   },
   "observability": { "enabled": true }
