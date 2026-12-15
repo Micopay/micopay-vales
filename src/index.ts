@@ -1,6 +1,7 @@
 import { canjear, consultarVale } from "./canjes";
 import { error, ErrorDePeticion, json, leerJson, type Env } from "./comun";
 import { firmar } from "./firma";
+import { crearLlave, crearNegocio } from "./negocios";
 import { crearPedido, eventosDelPedido, verPedido } from "./pedidos";
 import { crearPlantilla, listarPlantillas } from "./plantillas";
 import { iniciarSesion, validarSesion } from "./sesiones";
@@ -36,6 +37,9 @@ async function enrutar(req: Request, env: Env): Promise<Response> {
   if (metodo === "GET" && pathname === "/api/salud") return json({ ok: true, modo_pey: env.PEY_MODE });
   if (metodo === "GET" && pathname === "/api/plantillas") return listarPlantillas(env);
   if (metodo === "POST" && pathname === "/api/plantillas") return crearPlantilla(req, env);
+  if (metodo === "POST" && pathname === "/api/negocios") return crearNegocio(req, env);
+  const llaves = pathname.match(/^\/api\/negocios\/([a-z0-9][a-z0-9-]{2,40})\/llaves$/);
+  if (metodo === "POST" && llaves) return crearLlave(llaves[1], req, env);
   if (metodo === "POST" && pathname === "/api/pedidos") return crearPedido(req, env);
   const pedido = pathname.match(/^\/api\/pedidos\/(ped_[0-9A-Z]{16})(\/eventos)?$/);
   if (metodo === "GET" && pedido) return pedido[2] ? eventosDelPedido(pedido[1], env) : verPedido(pedido[1], env);

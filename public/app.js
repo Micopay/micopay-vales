@@ -44,6 +44,12 @@ const guardar = (clave, valor) => {
     // queda solo en memoria
   }
 };
+// La llave de canje del negocio se recuerda en este dispositivo.
+const CLAVE_LLAVE = "llave-negocio";
+const conLlave = () => {
+  const llave = leer(CLAVE_LLAVE);
+  return llave ? { authorization: `Bearer ${llave}` } : {};
+};
 const leer = (clave) => {
   if (memoria.has(clave)) return memoria.get(clave);
   try {
@@ -388,7 +394,7 @@ async function validar(texto) {
         <button class="boton claro ancho" id="reanudar">Reanudar mi canje</button></div>` : ""}`;
     if (propia) {
       document.getElementById("reanudar").onclick = async () => {
-        const r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: propia });
+        const r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: propia }, conLlave());
         if (r.ok) mostrarCanjeado(r.datos);
       };
     }
@@ -405,6 +411,7 @@ async function validar(texto) {
 
   const huella = await compromisoDe(codigo);
   const pidePregunta = datos.servicio === "catalogo";
+  const pideLlave = datos.canje === "negocio";
   res.innerHTML = `
     <div class="estado valido">
       <span class="etiqueta verde">Válido</span>
@@ -413,10 +420,13 @@ async function validar(texto) {
     </div>
     <div class="caja" style="margin-top:24px">
       ${pidePregunta ? `<label for="consulta">¿Qué refacción buscas?</label><input id="consulta" placeholder="Ej. balatas para Tsuru 2015" />` : ""}
+      ${pideLlave ? `<label for="llave">Llave de canje del negocio</label><input id="llave" type="password" autocomplete="off" placeholder="llave_…" />
+        <p class="aviso">Este vale lo canjea el negocio que da el servicio. La llave se recuerda en este dispositivo.</p>` : ""}
       <button class="boton ancho" style="margin-top:14px" id="canjear">Canjear vale</button>
       <p class="error-txt" id="err-canje"></p>
     </div>
     <div id="servicio"></div>`;
+  if (pideLlave) document.getElementById("llave").value = leer(CLAVE_LLAVE) || "";
   document.getElementById("canjear").onclick = (e) => canjear(e.target, codigo, huella, pidePregunta);
 }
 
@@ -426,6 +436,14 @@ async function canjear(boton, codigo, huella, pidePregunta) {
   if (pidePregunta && consulta.length < 2) {
     err.textContent = "Escribe qué refacción buscas.";
     return;
+  }
+  const campoLlave = document.getElementById("llave");
+  if (campoLlave) {
+    if (!campoLlave.value.trim()) {
+      err.textContent = "Escribe la llave de canje del negocio.";
+      return;
+    }
+    guardar(CLAVE_LLAVE, campoLlave.value.trim());
   }
   // La operación se guarda antes de enviar: si la red falla, reintentar
   // reanuda la MISMA operación y no gasta otro vale.
@@ -439,7 +457,7 @@ async function canjear(boton, codigo, huella, pidePregunta) {
   boton.textContent = "Canjeando…";
   let r;
   try {
-    r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: operacion, consulta });
+    r = await api("/api/canjes", { modo: "codigo", codigo, operacion_id: operacion, consulta }, conLlave());
   } catch {
     boton.disabled = false;
     boton.textContent = "Reintentar (no gasta otro vale)";
@@ -544,6 +562,12 @@ async function vistaPanel() {
             <div><label for="f-servicio">Qué entrega el canje</label>
               <select id="f-servicio"><option value="catalogo">Consulta al catálogo</option><option value="sofia">Conversación con SofIA</option></select></div>
           </div>
+          <label for="f-canje">Quién canjea</label>
+          <select id="f-canje">
+            <option value="autoservicio">Autoservicio: el sistema entrega el servicio al canjear</option>
+            <option value="negocio">El negocio, con su llave de canje</option>
+          </select>
+          <div id="f-negocio-caja" hidden><label for="f-negocio">Nombre del negocio</label><input id="f-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
           <label for="f-token">Token de administración</label><input id="f-token" type="password" required autocomplete="off" />
           <button class="boton ancho" style="margin-top:16px">Crear vale</button>
           <p id="f-msg"></p>
@@ -559,6 +583,7 @@ async function vistaPanel() {
 { "plantilla_id": "TU-PLANTILLA", "compromisos": [...] }
 
 POST ${esc(base)}/api/canjes
+Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
 { "modo": "codigo", "codigo": "…", "operacion_id": "…" }</pre>
         </div>
       </section>
@@ -572,7 +597,7 @@ POST ${esc(base)}/api/canjes
         .map(
           (p) => `
         <div style="border-top:2px solid var(--papel-2);padding:12px 0">
-          <b>${esc(p.nombre)}</b> · ${pesos(p.precio_centavos)} · ${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} · ${p.vigencia_dias} días
+          <b>${esc(p.nombre)}</b> · ${pesos(p.precio_centavos)} · ${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} · ${p.vigencia_dias} días · ${p.canje === "negocio" ? "lo canjea el negocio" : "autoservicio"}
           <div class="codigo" style="font-size:12px">${esc(base)}/#/comprar/${esc(p.id)}</div>
         </div>`,
         )
@@ -586,6 +611,8 @@ POST ${esc(base)}/api/canjes
   } catch {
     // sin sessionStorage
   }
+  const selCanje = document.getElementById("f-canje");
+  selCanje.onchange = () => (document.getElementById("f-negocio-caja").hidden = selCanje.value !== "negocio");
   document.getElementById("nueva").onsubmit = async (e) => {
     e.preventDefault();
     const nombre = document.getElementById("f-nombre").value.trim();
@@ -610,11 +637,30 @@ POST ${esc(base)}/api/canjes
     } catch {
       // sin sessionStorage
     }
-    const r = await api("/api/plantillas", cuerpo, { authorization: `Bearer ${token.value}` });
     const msg = document.getElementById("f-msg");
+    const deAdmin = { authorization: `Bearer ${token.value}` };
+    let llaveNueva = "";
+    if (selCanje.value === "negocio") {
+      const nombreNegocio = document.getElementById("f-negocio").value.trim();
+      if (!nombreNegocio) {
+        msg.innerHTML = `<span class="error-txt">Escribe el nombre del negocio.</span>`;
+        return;
+      }
+      const n = await api("/api/negocios", { id: `neg-${cuerpo.id}`.slice(0, 41), nombre: nombreNegocio }, deAdmin);
+      if (!n.ok) {
+        msg.innerHTML = `<span class="error-txt">${esc(n.datos.mensaje || "No se pudo crear el negocio.")}</span>`;
+        return;
+      }
+      cuerpo.canje = "negocio";
+      cuerpo.negocio_id = n.datos.negocio.id;
+      llaveNueva = n.datos.llave;
+    }
+    const r = await api("/api/plantillas", cuerpo, deAdmin);
     if (r.ok) {
-      msg.innerHTML = `<b>Listo.</b> Enlace de compra: <a href="#/comprar/${esc(cuerpo.id)}">${esc(base)}/#/comprar/${esc(cuerpo.id)}</a>`;
+      msg.innerHTML = `<b>Listo.</b> Enlace de compra: <a href="#/comprar/${esc(cuerpo.id)}">${esc(base)}/#/comprar/${esc(cuerpo.id)}</a>` +
+        (llaveNueva ? `<br/><b>Llave de canje</b> (guárdala: no se vuelve a mostrar):<div class="codigo">${esc(llaveNueva)}</div>` : "");
       e.target.reset();
+      document.getElementById("f-negocio-caja").hidden = true;
       token.value = sessionStorage.getItem("admin") || "";
       pintarLista();
     } else {

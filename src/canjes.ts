@@ -1,4 +1,4 @@
-// Canje de vales (PLAN.md §6.2, pasos 5 y 6, y §7).
+// Canje de vales (docs/DISEÑO.md).
 //
 // Un solo punto de canje con un `modo`. Hoy existe "codigo" (el comprador
 // entrega el secreto). Con el esquema zk1 se agrega "prueba" y la respuesta no
@@ -8,6 +8,7 @@
 import { buscarEnCatalogo } from "./catalogo";
 import { compromisoDe, normalizarCodigo, nullifierDe } from "./claves";
 import { error, esUniqueDe, json, leerJson, type Env } from "./comun";
+import { llaveDelNegocio } from "./negocios";
 import { huellaPase, PASE_VIGENCIA_MS, paseDe, servicioSofia, sesionesConfiguradas } from "./sesiones";
 
 const FORMATO_OPERACION = /^[A-Za-z0-9_-]{8,64}$/;
@@ -18,11 +19,13 @@ interface Vale {
   vence_en: number | null;
   servicio: "catalogo" | "sofia";
   plantilla: string;
+  canje: "autoservicio" | "negocio";
+  negocio_id: string | null;
 }
 
 async function buscarVale(env: Env, compromiso: string): Promise<Vale | null> {
   return env.DB.prepare(
-    `SELECT v.id, v.estado, v.vence_en, pl.servicio, pl.nombre AS plantilla
+    `SELECT v.id, v.estado, v.vence_en, pl.servicio, pl.nombre AS plantilla, pl.canje, pl.negocio_id
        FROM vales v JOIN pedidos pe ON pe.id = v.pedido_id JOIN plantillas pl ON pl.id = pe.plantilla_id
       WHERE v.compromiso = ?`,
   )
@@ -60,10 +63,18 @@ export async function canjear(req: Request, env: Env): Promise<Response> {
   const operacionId = cuerpo.operacion_id;
   const compromiso = await compromisoDe(codigo);
 
+  const vale = await buscarVale(env, compromiso);
+  // Si lo canjea el negocio, la llave se exige también para reanudar.
+  let llaveHuella: string | null = null;
+  if (vale?.canje === "negocio") {
+    const llave = await llaveDelNegocio(req, env, vale.negocio_id ?? "");
+    if (llave instanceof Response) return llave;
+    llaveHuella = llave.huella;
+  }
+
   const previa = await operacionPrevia(env, operacionId, compromiso);
   if (previa) return previa;
 
-  const vale = await buscarVale(env, compromiso);
   const ahora = Date.now();
   if (!vale) return error(404, "vale_invalido", "El vale no existe.");
   if (vale.estado !== "activo") return error(409, "vale_no_pagado", "El pago de este vale todavía no se confirma.");
@@ -90,9 +101,9 @@ export async function canjear(req: Request, env: Env): Promise<Response> {
     // El vale y, si aplica, la sesión del servicio se registran en la misma transacción.
     const sentencias = [
       env.DB.prepare(
-        `INSERT INTO usados (nullifier, vale_id, operacion_id, resultado, usado_en)
-         SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM vales WHERE id = ? AND estado = 'activo' AND vence_en > ?)`,
-      ).bind(await nullifierDe(codigo), vale.id, operacionId, JSON.stringify(servicio), ahora, vale.id, ahora),
+        `INSERT INTO usados (nullifier, vale_id, operacion_id, resultado, usado_en, llave_huella)
+         SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM vales WHERE id = ? AND estado = 'activo' AND vence_en > ?)`,
+      ).bind(await nullifierDe(codigo), vale.id, operacionId, JSON.stringify(servicio), ahora, llaveHuella, vale.id, ahora),
     ];
     if (vale.servicio === "sofia") {
       sentencias.push(
@@ -125,7 +136,7 @@ export async function consultarVale(req: Request, env: Env): Promise<Response> {
   if (!codigo) return error(400, "codigo_invalido", "El código del vale no tiene el formato correcto.");
   const vale = await buscarVale(env, await compromisoDe(codigo));
   if (!vale) return json({ estado: "invalido" }, 404);
-  const base = { plantilla: vale.plantilla, servicio: vale.servicio, vence_en: vale.vence_en };
+  const base = { plantilla: vale.plantilla, servicio: vale.servicio, canje: vale.canje, vence_en: vale.vence_en };
   if (vale.estado !== "activo") return json({ estado: "pendiente", ...base });
   const uso = await usoDelVale(env, vale.id);
   if (uso) return json({ estado: "usado", usado_en: uso.usado_en, ...base });

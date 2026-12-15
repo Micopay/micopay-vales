@@ -73,3 +73,11 @@ export function esUniqueDe(e: unknown, tablaColumna: string): boolean {
   const mensaje = e instanceof Error ? `${e.message} ${(e.cause as Error | undefined)?.message ?? ""}` : String(e);
   return mensaje.includes("UNIQUE constraint failed") && mensaje.includes(tablaColumna);
 }
+
+export function esAdmin(req: Request, env: Env): boolean {
+  return Boolean(env.ADMIN_TOKEN) && req.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+}
+
+export function bearer(req: Request): string | null {
+  return req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? null;
+}

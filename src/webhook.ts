@@ -1,4 +1,4 @@
-// Webhook de Pey (PLAN.md §6.2, pasos 2 a 4). Es lo ÚNICO que confirma un pago.
+// Webhook de Pey. Es lo ÚNICO que confirma un pago.
 //
 // Todo pasa en un solo batch de D1 (una transacción): se registra el evento y el
 // pago, y solo si el pago se aplica se marcan el pedido como pagado y sus vales

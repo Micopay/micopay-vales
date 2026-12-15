@@ -10,15 +10,15 @@
 
 Vender un servicio en línea en México todavía funciona así: el cliente transfiere, manda una captura, el negocio la revisa a mano y le da acceso. Una captura no dice si ese acceso ya se usó, y nada conecta el pago con lo que se entrega.
 
-MicoPay Vales lo resuelve con CoDi. Un negocio crea un vale para su servicio: qué incluye, cuánto cuesta, cuántos vales da cada compra y cuántos días valen. El cliente paga con CoDi desde la app de su banco y recibe sus vales en cuanto el pago se confirma. El negocio escanea el vale, entrega el servicio y el sistema lo marca como usado: si alguien intenta canjearlo otra vez, se rechaza.
+MicoPay Vales lo resuelve con CoDi. Un negocio define un vale para su servicio: qué incluye, precio, vales por compra y vigencia. El cliente paga con CoDi desde la app de su banco y recibe sus vales en cuanto el pago se confirma. El negocio escanea el vale, entrega el servicio y el sistema lo marca como usado: si alguien intenta canjearlo otra vez, se rechaza.
 
 Un vale no es dinero. No se recarga, no se retira y no se cambia por efectivo: es el derecho a recibir un servicio concreto de un proveedor concreto. El dinero llega directo a la cuenta CoDi del negocio; MicoPay nunca lo toca.
 
 **Cómo usamos la API de Pey**
 
-1. Al comprar, el servidor crea un cobro con `POST /codi/qr` (importe, concepto, referencia numérica de 7 dígitos, vencimiento de 6 minutos y la cuenta destino). La pantalla muestra el QR CoDi.
+1. Al comprar, el servidor crea un cobro con `POST /codi/qr` (importe, referencia, vencimiento de 6 minutos y cuenta destino). La pantalla muestra el QR CoDi.
 2. Pey avisa el pago con el webhook `codi.qr.payment_received`. Verificamos la firma Standard Webhooks sobre el cuerpo sin procesar y conciliamos el QR, el importe y la cuenta destino contra el pedido.
-3. Solo ese webhook confirma el pago: ninguna captura ni redirección cuenta. En una sola transacción registramos el pago y activamos los vales del pedido.
+3. Solo ese webhook confirma el pago; en una sola transacción registramos el pago y activamos los vales.
 4. Las restricciones de la base impiden emitir de más: un webhook reenviado, el mismo pago con otro identificador o un segundo pago al mismo QR se registran, pero no emiten vales nuevos.
 5. La pantalla del cliente cambia sola de "esperando pago" a "vales activos" y muestra un registro de eventos en vivo.
 
@@ -26,15 +26,16 @@ Un vale no es dinero. No se recarga, no se retira y no se cambia por efectivo: e
 
 - Los vales se generan en el dispositivo del comprador. El servidor guarda solo una huella (SHA-256) de cada código, nunca el código.
 - El canje es atómico: si dos personas canjean el mismo vale al mismo tiempo, solo una lo logra.
+- Si el servicio lo da una persona, solo el negocio con su llave de canje puede marcar el vale como usado.
 - Si la conexión falla a media operación, reintentar reanuda la misma operación y no gasta otro vale.
 
 **Para quién**
 
-La demo usa un catálogo ficticio de refacciones: cada vale da una consulta (pieza, número de parte y proveedores). La misma herramienta sirve para una clínica, un transporte, una escuela o una empresa que vende servicios de IA. Se integra en tres niveles: un enlace o QR sin programar, un botón en el sitio del negocio, o la API con webhooks.
+La demo usa un catálogo ficticio de refacciones: cada vale da una consulta (pieza, número de parte y proveedores). Sirve igual para una clínica, un transporte, una escuela o un servicio de IA. Se integra en tres niveles: un enlace o QR sin programar, un botón en el sitio del negocio, o la API con webhooks. También sirve a programas de gobierno que entregan servicios en vez de dinero: solo los establecimientos afiliados canjean.
 
 **Lo que sigue**
 
-El diseño ya separa la huella del vale de la marca de "usado", como lo requiere un canje con prueba de conocimiento cero. El siguiente paso es que el canje no revele qué compra lo originó, para casos sensibles como salud o apoyos sociales.
+El diseño ya está listo para un canje con prueba de conocimiento cero: el negocio sabrá que el vale es válido sin poder ligarlo con la compra, algo clave en salud y apoyos sociales.
 
 ## Demo pública
 
@@ -73,7 +74,9 @@ Consultas de ejemplo: `balatas para Tsuru 2015`, `bomba de agua jetta`, `filtro 
 
 **Qué comprueban nuestras pruebas automáticas**
 
-Pago correcto → 2 vales; webhook reenviado, mismo pago con otro identificador y segundo pago al mismo QR → sin vales extra; firma inválida, cuerpo alterado o marca de tiempo vieja → rechazado; importe o cuenta destino incorrectos → sin vales; 10 canjes simultáneos del mismo vale → solo uno gana; reanudar una operación → mismo resultado sin gastar otro vale.
+Pago correcto → 2 vales; webhook reenviado, mismo pago con otro identificador y segundo pago al mismo QR → sin vales extra; firma inválida, cuerpo alterado o marca de tiempo vieja → rechazado; importe o cuenta destino incorrectos → sin vales; 10 canjes simultáneos del mismo vale → solo uno gana; reanudar una operación → mismo resultado sin gastar otro vale; vale que canjea el negocio sin su llave o con la de otro negocio → rechazado y el vale sigue disponible.
+
+El diseño, el modelo de seguridad con sus límites y el camino a conocimiento cero están en `docs/DISEÑO.md` del repositorio.
 
 ## Declaración de componentes previos y de terceros
 

@@ -1,4 +1,4 @@
-// Pedido = intento de compra de los vales de una plantilla (PLAN.md §6.2, paso 1).
+// Pedido = intento de compra de los vales de una plantilla.
 // Los vales nacen "pendiente" junto con el pedido y solo el webhook los activa.
 
 import { compromisoDe, FORMATO_HUELLA, nuevoSecreto } from "./claves";

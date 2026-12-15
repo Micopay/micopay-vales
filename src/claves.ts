@@ -1,4 +1,4 @@
-// Esquema v1 de los vales (PLAN.md §7).
+// Esquema v1 de los vales (docs/DISEÑO.md, sección 6).
 //
 // El vale ES un secreto. La base guarda solo su compromiso (huella) y, al
 // canjear, una marca aparte (nullifier) derivada del mismo secreto. Con el
@@ -26,3 +26,8 @@ async function sha256(texto: string): Promise<string> {
 
 export const compromisoDe = (secreto: string) => sha256(`micopay-vales:v1:vale:${secreto}`);
 export const nullifierDe = (secreto: string) => sha256(`micopay-vales:v1:usado:${secreto}`);
+
+// Llave de canje de un negocio: 160 bits. Se entrega una sola vez y la base
+// guarda solo su huella.
+export const nuevaLlave = () => `llave_${base32Aleatorio(20)}`;
+export const huellaLlave = (llave: string) => sha256(`micopay-vales:v1:llave:${llave}`);

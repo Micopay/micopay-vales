@@ -1,12 +1,11 @@
 // Plantillas: cada negocio define aquí qué vende (E4, E8).
 
-import { error, esUniqueDe, json, leerJson, type Env } from "./comun";
-
-const FORMATO_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
+import { error, esAdmin, esUniqueDe, json, leerJson, type Env } from "./comun";
+import { FORMATO_ID } from "./negocios";
 
 export async function listarPlantillas(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio
+    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje
        FROM plantillas WHERE activa = 1 ORDER BY creada_en`,
   ).all();
   return json({ plantillas: results });
@@ -21,10 +20,7 @@ function texto(valor: unknown, max: number): string | null {
 }
 
 export async function crearPlantilla(req: Request, env: Env): Promise<Response> {
-  const token = req.headers.get("authorization");
-  if (!env.ADMIN_TOKEN || token !== `Bearer ${env.ADMIN_TOKEN}`) {
-    return error(401, "no_autorizado", "Se requiere el token de administración.");
-  }
+  if (!esAdmin(req, env)) return error(401, "no_autorizado", "Se requiere el token de administración.");
   const c = await leerJson(req);
   const plantilla = {
     id: typeof c.id === "string" && FORMATO_ID.test(c.id) ? c.id : null,
@@ -40,10 +36,21 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
     .map(([k]) => k);
   if (faltantes.length) return error(400, "plantilla_invalida", "Campos inválidos o faltantes.", { campos: faltantes });
 
+  // Autoservicio: el servicio lo entrega un sistema en el instante del canje.
+  // Negocio: lo entrega una persona y solo una llave de ese negocio canjea.
+  const canje = c.canje === undefined || c.canje === "autoservicio" ? "autoservicio" : c.canje === "negocio" ? "negocio" : null;
+  if (!canje) return error(400, "plantilla_invalida", 'canje debe ser "autoservicio" o "negocio".', { campos: ["canje"] });
+  let negocioId: string | null = null;
+  if (canje === "negocio") {
+    negocioId = typeof c.negocio_id === "string" ? c.negocio_id : null;
+    const existe = negocioId && (await env.DB.prepare("SELECT 1 FROM negocios WHERE id = ?").bind(negocioId).first());
+    if (!existe) return error(400, "negocio_requerido", "Un vale que canjea el negocio necesita un negocio_id existente.");
+  }
+
   try {
     await env.DB.prepare(
-      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, esquema, activa, creada_en)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
+      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, negocio_id, esquema, activa, creada_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
     )
       .bind(
         plantilla.id,
@@ -53,6 +60,8 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
         plantilla.vales_por_pedido,
         plantilla.vigencia_dias,
         plantilla.servicio,
+        canje,
+        negocioId,
         Date.now(),
       )
       .run();
@@ -60,5 +69,5 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
     if (esUniqueDe(e, "plantillas.id")) return error(409, "plantilla_existente", "Ya existe una plantilla con ese id.");
     throw e;
   }
-  return json({ plantilla }, 201);
+  return json({ plantilla: { ...plantilla, canje, negocio_id: negocioId } }, 201);
 }

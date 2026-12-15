@@ -1,4 +1,4 @@
--- MicoPay Vales: esquema inicial (PLAN.md §6.1 y §7).
+-- MicoPay Vales: esquema inicial (docs/DISEÑO.md).
 -- Tiempos en milisegundos desde 1970 (UTC). Importes en centavos.
 
 CREATE TABLE plantillas (
@@ -45,7 +45,7 @@ CREATE TABLE pagos (
 CREATE UNIQUE INDEX pagos_un_aplicado_por_pedido ON pagos (pedido_id) WHERE aplicado = 1;
 
 -- El vale se guarda solo por su compromiso (huella del secreto). El secreto
--- nunca se guarda. `esquema` y `lote` preparan el canje con prueba ZK (§7).
+-- nunca se guarda. `esquema` y `lote` preparan el canje con prueba ZK (docs/DISEÑO.md, sección 6).
 CREATE TABLE vales (
   id          TEXT PRIMARY KEY,
   pedido_id   TEXT    NOT NULL REFERENCES pedidos (id),

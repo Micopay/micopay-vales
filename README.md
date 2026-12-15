@@ -5,7 +5,12 @@
 Un negocio define un vale para su servicio: qué incluye, cuánto cuesta, cuántos vales da cada compra y cuántos días valen. El cliente paga con CoDi desde la app de su banco y recibe sus vales cuando el webhook de Pey confirma el pago. El negocio escanea el vale y entrega el servicio. Un segundo canje del mismo vale se rechaza.
 
 - **Demo:** https://micopay-vales.motelabs.workers.dev
+- **Diseño, seguridad y camino a ZK:** [docs/DISEÑO.md](docs/DISEÑO.md)
 - **Guion del video:** [GUION.md](GUION.md) · **Texto de la entrega:** [ENTREGA.md](ENTREGA.md)
+
+## Por qué importa
+
+Un link de pago solo cobra. Un vale une el pago con la entrega: quien lo presenta tiene derecho a un servicio concreto, una sola vez, y el negocio lo comprueba en un segundo. Sirve para una refaccionaria, una clínica, un transporte, una escuela o un servicio en línea, y también para programas de gobierno que entregan servicios (una consulta, una despensa) en lugar de dinero: solo los establecimientos afiliados pueden canjear, y cada canje queda registrado.
 
 ## Cómo funciona
 
@@ -13,14 +18,15 @@ Un negocio define un vale para su servicio: qué incluye, cuánto cuesta, cuánt
 2. `POST /webhooks/pey` verifica la firma Standard Webhooks sobre el cuerpo sin procesar y concilia el QR, el importe y la cuenta destino. En una sola transacción registra el pago y activa los vales.
 3. Restricciones únicas en la base impiden emitir de más: un webhook reenviado, el mismo pago con otro identificador o un segundo pago al mismo QR no emiten vales nuevos.
 4. `POST /api/canjes` canjea de forma atómica. Un `operacion_id` permite reanudar sin gastar otro vale.
+5. Cada plantilla elige quién canjea: **autoservicio** (el sistema entrega el servicio en el instante del canje) o **el negocio**, que debe presentar su **llave de canje** (`Authorization: Bearer <llave>`). Las llaves se crean con `POST /api/negocios` y `POST /api/negocios/:id/llaves`; se guardan solo como huella y cada canje registra con cuál se hizo.
 
-Los códigos de los vales se generan en el navegador del comprador. El servidor guarda solo `SHA-256("micopay-vales:v1:vale:" + código)` y, al canjear, un nullifier separado (`…:usado:`). Así la huella del vale queda separada de la marca de "usado", como lo pide un canje futuro con prueba de conocimiento cero.
+Los códigos de los vales se generan en el navegador del comprador. El servidor guarda solo `SHA-256("micopay-vales:v1:vale:" + código)` y, al canjear, un nullifier separado (`…:usado:`). Así la huella del vale queda separada de la marca de "usado". Con un canje con prueba de conocimiento cero, el negocio sabría que el vale es válido y no se ha usado sin poder ligarlo con la compra; el esquema (`esquema`, `lote`, `modo`) ya está preparado para agregarlo sin reescribir. Detalles en [docs/DISEÑO.md](docs/DISEÑO.md#6-camino-a-conocimiento-cero-sin-reescribir).
 
 ## Estructura
 
 | Ruta | Qué hay |
 |---|---|
-| `src/` | Worker de Cloudflare: pedidos y QR (`pedidos.ts`), webhook de Pey (`webhook.ts`), canje (`canjes.ts`), sesiones para servicios en línea (`sesiones.ts`), firma Standard Webhooks (`firma.ts`), huellas del vale (`claves.ts`). |
+| `src/` | Worker de Cloudflare: pedidos y QR (`pedidos.ts`), webhook de Pey (`webhook.ts`), canje (`canjes.ts`), negocios y llaves de canje (`negocios.ts`), sesiones para servicios en línea (`sesiones.ts`), firma Standard Webhooks (`firma.ts`), huellas del vale (`claves.ts`). |
 | `migrations/` | Esquema de D1 (SQLite). |
 | `public/` | Pantallas sin compilación: `index.html`, `app.js`, `estilos.css`. |
 | `test/` | Pruebas con Vitest dentro del runtime de Workers. |
