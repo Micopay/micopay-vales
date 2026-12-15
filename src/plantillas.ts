@@ -5,7 +5,7 @@ import { FORMATO_ID } from "./negocios";
 
 export async function listarPlantillas(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje
+    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, permite_simular
        FROM plantillas WHERE activa = 1 ORDER BY creada_en`,
   ).all();
   return json({ plantillas: results });
@@ -49,8 +49,8 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
 
   try {
     await env.DB.prepare(
-      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, negocio_id, esquema, activa, creada_en)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
+      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, negocio_id, permite_simular, esquema, activa, creada_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
     )
       .bind(
         plantilla.id,
@@ -62,6 +62,7 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
         plantilla.servicio,
         canje,
         negocioId,
+        c.permite_simular === true ? 1 : 0,
         Date.now(),
       )
       .run();
@@ -69,5 +70,5 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
     if (esUniqueDe(e, "plantillas.id")) return error(409, "plantilla_existente", "Ya existe una plantilla con ese id.");
     throw e;
   }
-  return json({ plantilla: { ...plantilla, canje, negocio_id: negocioId } }, 201);
+  return json({ plantilla: { ...plantilla, canje, negocio_id: negocioId, permite_simular: c.permite_simular === true } }, 201);
 }

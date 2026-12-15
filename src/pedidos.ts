@@ -139,10 +139,17 @@ export async function eventosDelPedido(id: string, env: Env): Promise<Response> 
   ];
   if (pedido.codi_qr_id) eventos.push({ en: pedido.creado_en, tipo: "qr", texto: "Cobro CoDi generado con la API de Pey" });
   for (const p of pagos) {
-    eventos.push({ en: p.recibido_en, tipo: "webhook", texto: `Webhook de Pey recibido · firma verificada · ${pesos(p.importe_centavos)}` });
+    const simulado = p.transaction_id.startsWith("SIM");
+    eventos.push({
+      en: p.recibido_en,
+      tipo: "webhook",
+      texto: simulado
+        ? `Pago simulado (sin dinero) · firma verificada · ${pesos(p.importe_centavos)}`
+        : `Webhook de Pey recibido · firma verificada · ${pesos(p.importe_centavos)}`,
+    });
     eventos.push(
       p.aplicado
-        ? { en: p.recibido_en, tipo: "pago", texto: "Pago confirmado" }
+        ? { en: p.recibido_en, tipo: "pago", texto: simulado ? "Pago simulado aplicado" : "Pago confirmado" }
         : { en: p.recibido_en, tipo: "pago_no_aplicado", texto: `Pago registrado sin emitir vales (${p.motivo.replaceAll("_", " ")})` },
     );
   }

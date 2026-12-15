@@ -81,3 +81,11 @@ export function esAdmin(req: Request, env: Env): boolean {
 export function bearer(req: Request): string | null {
   return req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? null;
 }
+
+// Quién puede simular un pago. En modo "fake" todo es de prueba. En modo "live"
+// conviven el cobro real y el simulado, pero el simulado solo se permite en
+// plantillas de demostración o al administrador: si no, regalaría vales.
+export function simulacionPermitida(env: Pick<Env, "PEY_MODE" | "ADMIN_TOKEN">, req: Request, permiteSimular: number): boolean {
+  if (env.PEY_MODE !== "live") return true;
+  return permiteSimular === 1 || (Boolean(env.ADMIN_TOKEN) && req.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`);
+}

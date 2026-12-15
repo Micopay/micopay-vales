@@ -221,14 +221,17 @@ async function vistaPedido(id) {
         <p>Abre la app de tu banco, elige <b>CoDi</b> y escanea este código.</p>
         <div class="qr">${imagen}</div>
         <p>Vence en <span class="cuenta-atras" id="cuenta"></span></p>
-        ${salud.modo_pey === "fake" ? `<button class="boton naranja ancho" id="simular">Simular pago (modo demo)</button>` : ""}
+        ${puedeSimular(guardado.plantilla)
+          ? `<button class="boton claro ancho" id="simular">Simular pago (sin dinero)</button>
+             <p class="aviso">Para probar sin banco. El registro lo marca como pago simulado.</p>`
+          : ""}
         <p class="aviso">Esta pantalla cambia sola cuando el banco confirma el pago. No necesitas mandar captura.</p>
       </div>`;
     const sim = document.getElementById("simular");
     if (sim) {
       sim.onclick = async () => {
         sim.disabled = true;
-        await api("/api/dev/simular-pago", { pedido_id: id });
+        await api("/api/dev/simular-pago", { pedido_id: id }, tokenAdmin() ? { authorization: `Bearer ${tokenAdmin()}` } : {});
         refrescar();
       };
     }
@@ -532,6 +535,19 @@ function htmlSofia(s) {
     </div>`;
 }
 
+// El pago simulado convive con el real: en modo demo siempre; en modo real solo
+// en plantillas de demostración o con el token de administración de este navegador.
+function tokenAdmin() {
+  try {
+    return sessionStorage.getItem("admin") || "";
+  } catch {
+    return "";
+  }
+}
+function puedeSimular(plantilla) {
+  return salud.modo_pey !== "live" || plantilla?.permite_simular === 1 || Boolean(tokenAdmin());
+}
+
 async function vistaPanel() {
   const base = location.origin;
   app.innerHTML = `
@@ -567,6 +583,7 @@ async function vistaPanel() {
             <option value="autoservicio">Autoservicio: el sistema entrega el servicio al canjear</option>
             <option value="negocio">El negocio, con su llave de canje</option>
           </select>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="f-simular" style="width:auto" /> Permitir pago simulado (vale de demostración)</label>
           <div id="f-negocio-caja" hidden><label for="f-negocio">Nombre del negocio</label><input id="f-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
           <label for="f-token">Token de administración</label><input id="f-token" type="password" required autocomplete="off" />
           <button class="boton ancho" style="margin-top:16px">Crear vale</button>
@@ -631,6 +648,7 @@ Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
       vales_por_pedido: Number(document.getElementById("f-vales").value),
       vigencia_dias: Number(document.getElementById("f-vigencia").value),
       servicio: document.getElementById("f-servicio").value,
+      permite_simular: document.getElementById("f-simular").checked,
     };
     try {
       sessionStorage.setItem("admin", token.value);

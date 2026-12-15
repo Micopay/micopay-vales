@@ -1,5 +1,5 @@
 import { canjear, consultarVale } from "./canjes";
-import { error, ErrorDePeticion, json, leerJson, type Env } from "./comun";
+import { error, ErrorDePeticion, json, leerJson, simulacionPermitida, type Env } from "./comun";
 import { firmar } from "./firma";
 import { crearLlave, crearNegocio } from "./negocios";
 import { crearPedido, eventosDelPedido, verPedido } from "./pedidos";
@@ -7,25 +7,33 @@ import { crearPlantilla, listarPlantillas } from "./plantillas";
 import { iniciarSesion, validarSesion } from "./sesiones";
 import { recibirWebhook } from "./webhook";
 
-// Solo en modo "fake": arma un webhook firmado como lo haría Pey y lo procesa
-// por el mismo camino que uno real. Nunca existe en modo "live".
+// Arma un webhook firmado como lo haría Pey y lo procesa por el mismo camino que
+// uno real. El transaction_id empieza con "SIM": el registro lo marca como simulado.
 async function simularPago(req: Request, env: Env): Promise<Response> {
   const c = await leerJson(req);
-  const pedido = await env.DB.prepare("SELECT codi_qr_id, importe_centavos, num_ref FROM pedidos WHERE id = ?")
+  const pedido = await env.DB.prepare(
+    `SELECT pe.codi_qr_id, pe.importe_centavos, pe.num_ref, pl.permite_simular
+       FROM pedidos pe JOIN plantillas pl ON pl.id = pe.plantilla_id WHERE pe.id = ?`,
+  )
     .bind(c.pedido_id)
-    .first<{ codi_qr_id: string | null; importe_centavos: number; num_ref: string }>();
+    .first<{ codi_qr_id: string | null; importe_centavos: number; num_ref: string; permite_simular: number }>();
   if (!pedido?.codi_qr_id) return error(404, "pedido_no_encontrado", "El pedido no existe o no tiene QR.");
-  const centavos = typeof c.importe_centavos === "number" ? c.importe_centavos : pedido.importe_centavos;
+  if (!simulacionPermitida(env, req, pedido.permite_simular)) {
+    return error(403, "simulacion_no_permitida", "Este vale solo se activa con un pago real.");
+  }
+  // En modo real no se aceptan importes ni ids a la medida: solo un pago simulado limpio.
+  const aMedida = env.PEY_MODE !== "live";
+  const centavos = aMedida && typeof c.importe_centavos === "number" ? c.importe_centavos : pedido.importe_centavos;
   const cuerpo = JSON.stringify({
     type: "codi.qr.payment_received",
     amount: centavos / 100,
     codiQrId: pedido.codi_qr_id,
     numRef: pedido.num_ref,
-    transactionId: typeof c.transaction_id === "string" ? c.transaction_id : `SIM${crypto.randomUUID()}`,
+    transactionId: aMedida && typeof c.transaction_id === "string" ? c.transaction_id : `SIM${crypto.randomUUID()}`,
     datePaid: Math.floor(Date.now() / 1000),
     ...(env.PEY_BANK_ACCOUNT_ID ? { bankAccountId: env.PEY_BANK_ACCOUNT_ID } : {}),
   });
-  const webhookId = typeof c.webhook_id === "string" ? c.webhook_id : `msg_${crypto.randomUUID()}`;
+  const webhookId = aMedida && typeof c.webhook_id === "string" ? c.webhook_id : `msg_${crypto.randomUUID()}`;
   const headers = await firmar(env.PEY_WEBHOOK_SECRET, webhookId, Math.floor(Date.now() / 1000), cuerpo);
   return recibirWebhook(new Request("https://local/webhooks/pey", { method: "POST", headers, body: cuerpo }), env);
 }
@@ -48,7 +56,7 @@ async function enrutar(req: Request, env: Env): Promise<Response> {
   if (metodo === "POST" && pathname === "/webhooks/pey") return recibirWebhook(req, env);
   if (metodo === "POST" && pathname === "/api/sesiones/iniciar") return iniciarSesion(req, env);
   if (metodo === "POST" && pathname === "/api/sesiones/validar") return validarSesion(req, env);
-  if (metodo === "POST" && pathname === "/api/dev/simular-pago" && env.PEY_MODE === "fake") return simularPago(req, env);
+  if (metodo === "POST" && pathname === "/api/dev/simular-pago") return simularPago(req, env);
 
   if (pathname.startsWith("/api/") || pathname.startsWith("/webhooks/")) return error(404, "no_encontrado", "Ruta no encontrada.");
   return env.ASSETS.fetch(req);
