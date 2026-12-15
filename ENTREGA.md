@@ -40,6 +40,7 @@ El diseño ya separa la huella del vale de la marca de "usado", como lo requiere
 
 - URL: **https://micopay-vales.motelabs.workers.dev** *(hoy en modo demo)*
 - No requiere cuenta ni invitación.
+- Código: **https://github.com/Micopay/micopay-vales**
 
 ## Video
 
@@ -68,7 +69,7 @@ Consultas de ejemplo: `balatas para Tsuru 2015`, `bomba de agua jetta`, `filtro 
 
 **Panel del negocio**
 
-10. En **Negocio** se ven el estado de la cuenta de Pey, las plantillas activas con su enlace de compra y los tres niveles de integración. Crear una plantilla requiere el token de administración: **[PENDIENTE: decidir si se comparte con el jurado]**.
+10. En **Negocio** se ven el estado de la cuenta de Pey, las plantillas activas con su enlace de compra y los tres niveles de integración. Crear plantillas requiere un token de administración que no se comparte; cómo funciona se ve en el código.
 
 **Qué comprueban nuestras pruebas automáticas**
 
