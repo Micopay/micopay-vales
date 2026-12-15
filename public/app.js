@@ -181,16 +181,16 @@ function htmlVales(guardado) {
       (s, i) => `
       <div class="vale">
         <div class="qr">${qrSvg(s)}</div>
-        <div>
+        <div class="vale-datos">
           <span class="etiqueta verde">Vale ${i + 1} de ${total}</span>
           <h3 style="margin-top:8px">${esc(guardado.plantilla.nombre)}</h3>
           <div class="codigo">${agrupar(s)}</div>
-          <div class="acciones" style="margin-top:8px">
+        </div>
+        <div class="acciones vale-acciones">
             <a class="boton claro" target="_blank" rel="noopener"
                href="https://wa.me/?text=${encodeURIComponent(`Te mando un vale de MicoPay para "${guardado.plantilla.nombre}". Código: ${agrupar(s)}. Se canjea una sola vez.`)}">WhatsApp</a>
             <button class="boton claro" data-copiar="${s}">Copiar</button>
             <button class="boton claro" data-canjear="${s}">Canjear</button>
-          </div>
         </div>
       </div>`,
     )
@@ -200,7 +200,7 @@ function htmlVales(guardado) {
 async function vistaPedido(id) {
   const guardado = leer(`pedido:${id}`);
   app.innerHTML = `
-    <div class="dos">
+    <div class="dos pago">
       <section id="principal"></section>
       <aside class="bitacora">
         <h3>Registro de eventos</h3>
@@ -220,18 +220,17 @@ async function vistaPedido(id) {
       ? `<img alt="QR CoDi" src="data:image/png;base64,${guardado.qr.imagen_png_base64}" />`
       : qrSvg(guardado.qr.codigo);
     principal.innerHTML = `
-      <div class="caja">
-        <span class="etiqueta naranja">Cobro CoDi</span>
-        <h2 style="margin-top:10px">${esc(guardado.plantilla.nombre)}</h2>
-        <div class="precio">${pesos(guardado.pedido.importe_centavos)}</div>
-        <p>Abre la app de tu banco, elige <b>CoDi</b> y escanea este código.</p>
+      <div class="caja cobro">
+        <div class="cobro-cab">
+          <div class="cobro-fila"><span class="etiqueta naranja">Cobro CoDi</span><span class="precio">${pesos(guardado.pedido.importe_centavos)}</span></div>
+          <h2>${esc(guardado.plantilla.nombre)}</h2>
+        </div>
         <div class="qr">${imagen}</div>
-        <p>Vence en <span class="cuenta-atras" id="cuenta"></span></p>
-        ${puedeSimular(guardado.plantilla)
-          ? `<button class="boton claro ancho" id="simular">Simular pago (sin dinero)</button>
-             <p class="aviso">Para probar sin banco. El registro lo marca como pago simulado.</p>`
-          : ""}
-        <p class="aviso">Esta pantalla cambia sola cuando el banco confirma el pago. No necesitas mandar captura.</p>
+        <div class="cobro-pie">
+          <p>Abre la app de tu banco, elige <b>CoDi</b> y escanea este código. Vence en <span class="cuenta-atras" id="cuenta"></span>.</p>
+          ${puedeSimular(guardado.plantilla) ? `<button class="boton claro ancho" id="simular">Simular pago (sin dinero)</button>` : ""}
+          <p class="nota">La pantalla cambia sola cuando el banco confirma, sin mandar captura.${puedeSimular(guardado.plantilla) ? " El simulado queda marcado en el registro." : ""}</p>
+        </div>
       </div>`;
     const sim = document.getElementById("simular");
     if (sim) {
@@ -244,9 +243,9 @@ async function vistaPedido(id) {
   };
   const pintarPagado = () => {
     principal.innerHTML = `
-      <div class="caja" style="margin-bottom:24px">
+      <div class="caja listo">
         <span class="etiqueta verde">Pagado</span>
-        <h2 style="margin-top:10px">¡Listo! Tus vales están activos</h2>
+        <h2>¡Listo! Tus vales están activos</h2>
         <p>Cada vale se canjea una sola vez. Mándalo a quien lo va a usar o guárdalo.</p>
       </div>
       ${htmlVales(guardado)}`;

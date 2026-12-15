@@ -190,12 +190,22 @@ p { line-height: 1.5; }
   bottom: 10px;
   border-left: 3px dashed var(--tinta);
 }
-.vale > div:last-child { padding-left: 14px; }
-@media (max-width: 420px) {
-  .vale { grid-template-columns: 1fr; }
+.vale .qr { grid-row: 1 / span 2; align-self: start; }
+.vale-datos, .vale-acciones { padding-left: 14px; }
+.vale-datos h3 { margin-bottom: 0; }
+.vale .codigo { margin-bottom: 0; }
+.vale-acciones { margin-top: 0; }
+@media (max-width: 520px) {
+  /* Teléfono: QR chico a la izquierda y los botones en una fila debajo. */
+  .vale { grid-template-columns: 88px 1fr; gap: 10px 12px; padding: 12px; }
+  .vale + .vale { margin-top: 14px; }
   .vale::before { display: none; }
-  .vale > div:last-child { padding-left: 0; }
-  .vale .qr { max-width: 180px; }
+  .vale .qr { grid-row: auto; padding: 4px; }
+  .vale-datos { padding-left: 0; }
+  .vale-datos h3 { display: none; }
+  .vale .codigo { font-size: 13px; padding: 4px 6px; margin-top: 6px; }
+  .vale-acciones { grid-column: 1 / -1; padding-left: 0; gap: 8px; flex-wrap: nowrap; }
+  .vale-acciones .boton { flex: 1; font-size: 14px; padding: 8px 6px; }
 }
 .codigo {
   font-family: "JetBrains Mono", ui-monospace, monospace;
@@ -295,4 +305,54 @@ main:has(.portada) { padding-top: 20px; padding-bottom: 20px; }
   .portada h2 { font-size: 21px; margin-bottom: 8px; }
   body:has(.portada) .pie { padding: 8px 12px; font-size: 12px; gap: 2px 8px; }
   .vales-portada .caja { padding: 16px; }
+}
+
+/* Pantalla de pago: cobro, vales y registro en una pantalla. */
+main:has(.pago) { padding-top: 20px; padding-bottom: 20px; }
+.pago .bitacora { min-height: 0; }
+.cobro { display: grid; gap: 14px; grid-template-areas: "cab" "qr" "pie"; }
+.cobro-cab { grid-area: cab; }
+.cobro .qr { grid-area: qr; padding: 8px; }
+.cobro .qr svg, .cobro .qr img { max-width: 220px; }
+.cobro-pie { grid-area: pie; }
+.cobro-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cobro .precio { font-size: 30px; line-height: 1; }
+.cobro h2 { font-size: 22px; margin: 10px 0 0; }
+.cobro-pie p { margin: 0 0 12px; }
+.nota { font-size: 13px; color: var(--tinta-suave); line-height: 1.4; }
+.cobro-pie .nota { margin: 10px 0 0; }
+@media (min-width: 560px) {
+  .cobro { grid-template-columns: 220px 1fr; grid-template-areas: "qr cab" "qr pie"; column-gap: 20px; align-items: start; }
+}
+.listo { padding: 14px 18px; margin-bottom: 16px; }
+.listo h2 { font-size: 22px; margin: 8px 0 4px; }
+.listo p { margin: 0; }
+@media (max-width: 520px) {
+  main:has(.pago) { padding-top: 14px; padding-bottom: 14px; }
+  .pago { gap: 16px; }
+  .cobro { padding: 14px; gap: 10px; }
+  .cobro .qr { justify-self: center; }
+  .cobro .qr svg, .cobro .qr img { max-width: 190px; }
+  .cobro h2 { font-size: 19px; margin-top: 8px; }
+  .cobro-pie p { font-size: 15px; margin-bottom: 10px; }
+  .listo { padding: 12px 14px; margin-bottom: 14px; }
+  .listo h2 { font-size: 19px; }
+  .listo p { font-size: 14px; line-height: 1.35; }
+  .pago .bitacora { font-size: 12px; padding: 10px 12px; }
+  .pago .bitacora h3 { font-size: 15px; margin-bottom: 4px; }
+  .pago .bitacora li { padding: 4px 0; }
+  body:has(.pago) .pie { padding: 8px 12px; font-size: 12px; gap: 2px 8px; }
+  .cobro-pie p.nota { font-size: 13px; margin: 8px 0 0; }
+}
+/* Teléfonos bajitos (360x740 y similares). */
+@media (max-width: 520px) and (max-height: 780px) {
+  .cobro .qr svg, .cobro .qr img { max-width: 160px; }
+  .cobro-pie p { font-size: 14px; }
+  .vale { grid-template-columns: 72px 1fr; gap: 8px 10px; padding: 10px; }
+  .vale + .vale { margin-top: 10px; }
+  .vale-acciones .boton { padding: 6px; font-size: 13px; }
+  .listo { padding: 10px 12px; margin-bottom: 10px; }
+  .listo h2 { font-size: 18px; margin-top: 6px; }
+  .pago { gap: 12px; }
+  .pago .bitacora li { padding: 2px 0; }
 }
