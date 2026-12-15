@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "micopay-vales",
   "main": "src/index.ts",
+  // Dominio propio. workers_dev se deja encendido: el webhook de Pey apunta a
+  // micopay-vales.motelabs.workers.dev y debe seguir funcionando.
+  "routes": [{ "pattern": "vales.micopay.com.mx", "custom_domain": true }],
+  "workers_dev": true,
   "compatibility_date": "2026-08-01",
   "assets": {
     "directory": "./public",

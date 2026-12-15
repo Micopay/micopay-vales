@@ -4,7 +4,7 @@
 
 Un negocio define un vale para su servicio: qué incluye, cuánto cuesta, cuántos vales da cada compra y cuántos días valen. El cliente paga con CoDi desde la app de su banco y recibe sus vales cuando el webhook de Pey confirma el pago. El negocio escanea el vale y entrega el servicio. Un segundo canje del mismo vale se rechaza.
 
-- **Demo:** https://micopay-vales.motelabs.workers.dev
+- **Demo:** https://vales.micopay.com.mx
 - **Diseño, seguridad y camino a ZK:** [docs/DISEÑO.md](docs/DISEÑO.md)
 - **Guion del video:** [GUION.md](GUION.md) · **Texto de la entrega:** [ENTREGA.md](ENTREGA.md)
 
