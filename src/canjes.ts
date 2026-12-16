@@ -17,15 +17,16 @@ interface Vale {
   id: string;
   estado: "pendiente" | "activo";
   vence_en: number | null;
-  servicio: "catalogo" | "sofia";
+  servicio: "catalogo" | "sofia" | "entrega";
   plantilla: string;
+  incluye: string;
   canje: "autoservicio" | "negocio";
   negocio_id: string | null;
 }
 
 async function buscarVale(env: Env, compromiso: string): Promise<Vale | null> {
   return env.DB.prepare(
-    `SELECT v.id, v.estado, v.vence_en, pl.servicio, pl.nombre AS plantilla, pl.canje, pl.negocio_id
+    `SELECT v.id, v.estado, v.vence_en, CASE WHEN pl.entrega = 1 THEN 'entrega' ELSE pl.servicio END AS servicio, pl.nombre AS plantilla, pl.incluye, pl.canje, pl.negocio_id
        FROM vales v JOIN pedidos pe ON pe.id = v.pedido_id JOIN plantillas pl ON pl.id = pe.plantilla_id
       WHERE v.compromiso = ?`,
   )
@@ -91,6 +92,9 @@ export async function canjear(req: Request, env: Env): Promise<Response> {
       return error(400, "consulta_requerida", "Escribe qué refacción buscas (2 a 120 caracteres).");
     }
     servicio = { tipo: "catalogo", ...buscarEnCatalogo(consulta) };
+  } else if (vale.servicio === "entrega") {
+    // Lo entrega el negocio en persona: el canje dice qué entregar.
+    servicio = { tipo: "entrega", nombre: vale.plantilla, incluye: vale.incluye };
   } else if (vale.servicio === "sofia" && sesionesConfiguradas(env)) {
     servicio = { tipo: "sofia" };
   } else {

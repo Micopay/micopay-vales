@@ -5,7 +5,8 @@ import { FORMATO_ID } from "./negocios";
 
 export async function listarPlantillas(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, permite_simular
+    `SELECT id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias,
+            CASE WHEN entrega = 1 THEN 'entrega' ELSE servicio END AS servicio, canje, permite_simular
        FROM plantillas WHERE activa = 1 ORDER BY creada_en`,
   ).all();
   return json({ plantillas: results });
@@ -29,7 +30,7 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
     precio_centavos: entero(c.precio_centavos, 1, 10_000_000),
     vales_por_pedido: entero(c.vales_por_pedido, 1, 20),
     vigencia_dias: entero(c.vigencia_dias, 1, 365),
-    servicio: c.servicio === "catalogo" || c.servicio === "sofia" ? c.servicio : null,
+    servicio: c.servicio === "catalogo" || c.servicio === "sofia" || c.servicio === "entrega" ? c.servicio : null,
   };
   const faltantes = Object.entries(plantilla)
     .filter(([, v]) => v === null)
@@ -49,8 +50,8 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
 
   try {
     await env.DB.prepare(
-      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, negocio_id, permite_simular, esquema, activa, creada_en)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
+      `INSERT INTO plantillas (id, nombre, incluye, precio_centavos, vales_por_pedido, vigencia_dias, servicio, canje, negocio_id, permite_simular, entrega, esquema, activa, creada_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'v1', 1, ?)`,
     )
       .bind(
         plantilla.id,
@@ -59,10 +60,12 @@ export async function crearPlantilla(req: Request, env: Env): Promise<Response> 
         plantilla.precio_centavos,
         plantilla.vales_por_pedido,
         plantilla.vigencia_dias,
-        plantilla.servicio,
+        // "entrega" se guarda como catálogo + entrega = 1 (migración 0006).
+        plantilla.servicio === "entrega" ? "catalogo" : plantilla.servicio,
         canje,
         negocioId,
         c.permite_simular === true ? 1 : 0,
+        plantilla.servicio === "entrega" ? 1 : 0,
         Date.now(),
       )
       .run();

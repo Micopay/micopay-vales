@@ -120,7 +120,25 @@ async function vistaInicio() {
     cont.innerHTML = `<div class="caja error-txt">No se pudieron cargar los servicios.</div>`;
     return;
   }
-  cont.innerHTML = datos.plantillas
+  // En la portada caben dos tarjetas; el resto vive en #/catalogo.
+  const total = datos.plantillas.length;
+  cont.innerHTML = tarjetasPlantillas(datos.plantillas.slice(0, 2)) +
+    (total > 2 ? `<a class="ver-mas" href="#/catalogo">Ver todo el catálogo (${total}) →</a>` : "");
+}
+
+async function vistaCatalogo() {
+  app.innerHTML = `
+    <span class="etiqueta naranja">Catálogo</span>
+    <h1 style="margin-top:12px">Todo lo que se vende con vale</h1>
+    <div class="rejilla" id="plantillas"><div class="caja">Cargando…</div></div>`;
+  const { ok, datos } = await api("/api/plantillas");
+  document.getElementById("plantillas").innerHTML = ok
+    ? tarjetasPlantillas(datos.plantillas)
+    : `<div class="caja error-txt">No se pudo cargar el catálogo.</div>`;
+}
+
+function tarjetasPlantillas(plantillas) {
+  return plantillas
     .map(
       (p) => `
       <article class="caja">
@@ -491,7 +509,13 @@ function mostrarCanjeado(datos) {
     <div class="grande">${datos.servicio.tipo === "sofia" ? "Vale canjeado" : "Servicio entregado"}</div><p>${fecha(datos.usado_en)} · este vale ya no se puede volver a usar.</p></div><div id="servicio"></div>`;
   const s = datos.servicio;
   document.getElementById("servicio").innerHTML =
-    s.tipo === "catalogo"
+    s.tipo === "entrega"
+      ? `<div class="caja" style="margin-top:24px">
+          <span class="etiqueta verde">Entregar</span>
+          <h2 style="margin-top:10px">${esc(s.nombre)}</h2>
+          <p>${esc(s.incluye)}</p>
+        </div>`
+      : s.tipo === "catalogo"
       ? `<div class="caja" style="margin-top:24px">
           <h3>Resultado para “${esc(s.consulta)}”</h3>
           ${s.resultados.length === 0 ? "<p>No encontramos esa refacción en el catálogo.</p>" : ""}
@@ -570,6 +594,17 @@ async function vistaPanel() {
         <div class="caja" id="lista"><h2>Plantillas activas</h2><p>Cargando…</p></div>
       </section>
       <section>
+        <div class="caja" id="importar">
+          <span class="etiqueta naranja">Nuevo</span>
+          <h2 style="margin-top:10px">Importar catálogo</h2>
+          <p>Sube un Excel o CSV con tus productos o servicios. Cada fila se convierte en un vale que se cobra con CoDi.</p>
+          <label class="soltar" id="i-soltar">
+            <input type="file" id="i-archivo" accept=".xlsx,.xls,.csv,.txt" />
+            <b>Arrastra tu archivo aquí</b><span>o haz clic para elegirlo · .xlsx o .csv</span>
+          </label>
+          <p class="nota" style="margin:8px 0 0"><a href="/ejemplo-catalogo.csv" download>Descargar un ejemplo</a></p>
+          <div id="i-vista"></div>
+        </div>
         <form class="caja" id="nueva">
           <h2>Nueva plantilla</h2>
           <label for="f-nombre">Nombre del vale</label><input id="f-nombre" required maxlength="80" placeholder="Ej. 10 viajes" />
@@ -581,7 +616,7 @@ async function vistaPanel() {
           <div class="fila">
             <div><label for="f-vigencia">Vigencia (días)</label><input id="f-vigencia" required type="number" min="1" max="365" value="30" /></div>
             <div><label for="f-servicio">Qué entrega el canje</label>
-              <select id="f-servicio"><option value="catalogo">Consulta al catálogo</option><option value="sofia">Conversación con SofIA</option></select></div>
+              <select id="f-servicio"><option value="entrega">Producto o servicio que entrega el negocio</option><option value="catalogo">Consulta al catálogo (demo)</option><option value="sofia">Conversación con SofIA</option></select></div>
           </div>
           <label for="f-canje">Quién canjea</label>
           <select id="f-canje">
@@ -633,6 +668,7 @@ Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
   } catch {
     // sin sessionStorage
   }
+  prepararImportacion(pintarLista);
   const selCanje = document.getElementById("f-canje");
   selCanje.onchange = () => (document.getElementById("f-negocio-caja").hidden = selCanje.value !== "negocio");
   document.getElementById("nueva").onsubmit = async (e) => {
@@ -692,6 +728,262 @@ Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
   };
 }
 
+// ── importar catálogo ───────────────────────────────────────────────────────
+// Lee un Excel o CSV en el navegador y crea una plantilla por fila con la misma
+// API que el formulario (POST /api/plantillas). El archivo no se sube a ningún lado.
+
+const sinAcentos = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+function idDePlantilla(nombre) {
+  const base = sinAcentos(nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 36) || "vale";
+  return `${base}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+const MAX_FILAS = 200;
+const CAMPOS = [
+  { clave: "nombre", etiqueta: "Nombre del vale", pistas: ["nombre", "producto", "pieza", "articulo", "servicio", "concepto"] },
+  { clave: "incluye", etiqueta: "Qué incluye", pistas: ["incluye", "descripcion", "detalle"] },
+  { clave: "precio", etiqueta: "Precio (MXN)", pistas: ["precio", "importe", "costo", "monto", "price"] },
+  { clave: "vales", etiqueta: "Vales por compra", pistas: ["vales", "cantidad"] },
+  { clave: "vigencia", etiqueta: "Vigencia (días)", pistas: ["vigencia", "dias"] },
+];
+
+function leerCsv(texto) {
+  texto = texto.replace(/^\uFEFF/, "");
+  const primera = texto.split(/\r?\n/, 1)[0];
+  const cuenta = (c) => primera.split(c).length - 1;
+  const sep = cuenta(";") > cuenta(",") ? ";" : cuenta("\t") > cuenta(",") ? "\t" : ",";
+  const filas = [];
+  let fila = [];
+  let celda = "";
+  let comillas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') {
+        celda += '"';
+        i++;
+      } else if (c === '"') comillas = false;
+      else celda += c;
+    } else if (c === '"') comillas = true;
+    else if (c === sep) {
+      fila.push(celda);
+      celda = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && texto[i + 1] === "\n") i++;
+      fila.push(celda);
+      filas.push(fila);
+      fila = [];
+      celda = "";
+    } else celda += c;
+  }
+  if (celda || fila.length) {
+    fila.push(celda);
+    filas.push(fila);
+  }
+  return filas;
+}
+
+function cargarScript(src) {
+  return new Promise((ok, falla) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = ok;
+    s.onerror = () => falla(new Error("No se pudo cargar el lector de Excel."));
+    document.head.append(s);
+  });
+}
+
+async function leerArchivo(archivo) {
+  let filas;
+  if (/\.(xlsx|xls)$/i.test(archivo.name)) {
+    if (!window.XLSX) await cargarScript("/vendor/xlsx.full.min.js");
+    const libro = window.XLSX.read(await archivo.arrayBuffer());
+    filas = window.XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, raw: true, defval: "" });
+  } else {
+    filas = leerCsv(await archivo.text());
+  }
+  filas = filas.filter((f) => f.some((c) => String(c).trim() !== ""));
+  if (filas.length < 2) throw new Error("El archivo necesita una fila de encabezados y al menos un producto.");
+  return { encabezados: filas[0].map((e) => String(e).trim()), filas: filas.slice(1) };
+}
+
+// "$1,250.50", "1.250,50", "420", 420 → centavos; null si no es un precio.
+function aCentavos(valor) {
+  if (typeof valor === "number") return valor > 0 ? Math.round(valor * 100) : null;
+  let t = String(valor ?? "").replace(/[$\s]|mxn/gi, "");
+  if (/,\d{1,2}$/.test(t) && !/\.\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  else t = t.replace(/,/g, "");
+  const n = Number(t);
+  return t && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;
+}
+
+function emparejar(encabezados) {
+  const usados = new Set();
+  const mapa = {};
+  for (const campo of CAMPOS) {
+    const i = encabezados.findIndex((e, k) => !usados.has(k) && campo.pistas.some((p) => sinAcentos(e).includes(p)));
+    mapa[campo.clave] = i;
+    if (i >= 0) usados.add(i);
+  }
+  return mapa;
+}
+
+function filaAPlantilla(fila, encabezados, mapa) {
+  const celda = (clave) => (mapa[clave] >= 0 ? String(fila[mapa[clave]] ?? "").trim() : "");
+  const nombre = celda("nombre").slice(0, 80);
+  // Si no hay columna de descripción, "qué incluye" se arma con las demás columnas.
+  const usadas = new Set(Object.values(mapa).filter((i) => i >= 0));
+  const resto = encabezados
+    .map((e, i) => (!usadas.has(i) && String(fila[i] ?? "").trim() ? `${e}: ${String(fila[i]).trim()}` : ""))
+    .filter(Boolean)
+    .join(" · ");
+  const incluye = (celda("incluye") || resto || (nombre ? `1 × ${nombre}` : "")).slice(0, 300);
+  const precio = aCentavos(mapa.precio >= 0 ? fila[mapa.precio] : "");
+  const vales = mapa.vales >= 0 ? Number(celda("vales")) : 1;
+  const vigencia = mapa.vigencia >= 0 ? Number(celda("vigencia")) : 30;
+  const errores = [];
+  if (!nombre) errores.push("sin nombre");
+  if (!precio) errores.push("precio inválido");
+  if (!Number.isInteger(vales) || vales < 1 || vales > 20) errores.push("vales de 1 a 20");
+  if (!Number.isInteger(vigencia) || vigencia < 1 || vigencia > 365) errores.push("vigencia de 1 a 365");
+  return { nombre, incluye, precio_centavos: precio, vales_por_pedido: vales, vigencia_dias: vigencia, errores };
+}
+
+function prepararImportacion(alTerminar) {
+  const entrada = document.getElementById("i-archivo");
+  const soltar = document.getElementById("i-soltar");
+  const vista = document.getElementById("i-vista");
+  let datos = null;
+  let mapa = {};
+
+  const pintar = () => {
+    const filas = datos.filas.slice(0, MAX_FILAS).map((f) => filaAPlantilla(f, datos.encabezados, mapa));
+    const buenas = filas.filter((f) => !f.errores.length);
+    const opciones = (sel) =>
+      `<option value="-1">— ninguna —</option>` +
+      datos.encabezados.map((e, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(e || `Columna ${i + 1}`)}</option>`).join("");
+    vista.innerHTML = `
+      <h3 style="margin-top:16px">Columnas</h3>
+      <div class="columnas">${CAMPOS.map((c) => `<label>${c.etiqueta}<select data-campo="${c.clave}">${opciones(mapa[c.clave])}</select></label>`).join("")}</div>
+      <p class="nota">Sin columna de vales: 1 por compra. Sin vigencia: 30 días. Sin descripción: se arma con las demás columnas.</p>
+      <h3 style="margin-top:12px">${buenas.length} de ${filas.length} filas listas${datos.filas.length > MAX_FILAS ? ` (solo las primeras ${MAX_FILAS})` : ""}</h3>
+      <div class="tabla-previa"><table>
+        <tr><th>Vale</th><th>Incluye</th><th>Precio</th><th></th></tr>
+        ${filas
+          .map(
+            (f) => `<tr class="${f.errores.length ? "fila-mala" : ""}"><td>${esc(f.nombre || "—")}</td><td>${esc(f.incluye)}</td>
+              <td>${f.precio_centavos ? pesos(f.precio_centavos) : "—"}</td>
+              <td>${f.errores.length ? `<span class="error-txt">${esc(f.errores.join(", "))}</span>` : "✓"}</td></tr>`,
+          )
+          .join("")}
+      </table></div>
+      <label for="i-canje">Quién canjea</label>
+      <select id="i-canje">
+        <option value="autoservicio">Autoservicio: el sistema entrega al canjear</option>
+        <option value="negocio">El negocio, con su llave de canje</option>
+      </select>
+      <div id="i-negocio-caja" hidden><label for="i-negocio">Nombre del negocio</label><input id="i-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="i-simular" style="width:auto" /> Permitir pago simulado (vales de demostración)</label>
+      <label for="i-token">Token de administración</label><input id="i-token" type="password" autocomplete="off" />
+      <button class="boton ancho" style="margin-top:16px" id="i-crear" ${buenas.length ? "" : "disabled"}>Crear ${buenas.length} vale${buenas.length === 1 ? "" : "s"}</button>
+      <p id="i-msg"></p>`;
+    vista.querySelectorAll("[data-campo]").forEach((s) => {
+      s.onchange = () => {
+        mapa[s.dataset.campo] = Number(s.value);
+        pintar();
+      };
+    });
+    const selCanje = document.getElementById("i-canje");
+    selCanje.onchange = () => (document.getElementById("i-negocio-caja").hidden = selCanje.value !== "negocio");
+    const token = document.getElementById("i-token");
+    token.value = tokenAdmin();
+    document.getElementById("i-crear").onclick = () => crear(buenas, token.value, selCanje.value, document.getElementById("i-simular").checked);
+  };
+
+  const crear = async (filas, token, canje, simular) => {
+    const msg = document.getElementById("i-msg");
+    const boton = document.getElementById("i-crear");
+    try {
+      sessionStorage.setItem("admin", token);
+    } catch {
+      // sin sessionStorage
+    }
+    const deAdmin = { authorization: `Bearer ${token}` };
+    boton.disabled = true;
+    let negocioId = null;
+    let llave = "";
+    if (canje === "negocio") {
+      const nombreNegocio = document.getElementById("i-negocio").value.trim();
+      if (!nombreNegocio) {
+        msg.innerHTML = `<span class="error-txt">Escribe el nombre del negocio.</span>`;
+        boton.disabled = false;
+        return;
+      }
+      const n = await api("/api/negocios", { id: `neg-${idDePlantilla(nombreNegocio)}`.slice(0, 41), nombre: nombreNegocio }, deAdmin);
+      if (!n.ok) {
+        msg.innerHTML = `<span class="error-txt">${esc(n.datos.mensaje || "No se pudo crear el negocio.")}</span>`;
+        boton.disabled = false;
+        return;
+      }
+      negocioId = n.datos.negocio.id;
+      llave = n.datos.llave;
+    }
+    let creadas = 0;
+    const fallidas = [];
+    for (const [i, f] of filas.entries()) {
+      boton.textContent = `Creando ${i + 1} de ${filas.length}…`;
+      const cuerpo = {
+        id: idDePlantilla(f.nombre),
+        nombre: f.nombre,
+        incluye: f.incluye,
+        precio_centavos: f.precio_centavos,
+        vales_por_pedido: f.vales_por_pedido,
+        vigencia_dias: f.vigencia_dias,
+        servicio: "entrega",
+        permite_simular: simular,
+        ...(negocioId ? { canje: "negocio", negocio_id: negocioId } : {}),
+      };
+      const r = await api("/api/plantillas", cuerpo, deAdmin);
+      if (r.ok) creadas++;
+      else {
+        fallidas.push(`${f.nombre}: ${r.datos.mensaje || "error"}`);
+        if (r.status === 401) break;
+      }
+    }
+    boton.textContent = "Listo";
+    msg.innerHTML =
+      `<b>${creadas} vale${creadas === 1 ? "" : "s"} creado${creadas === 1 ? "" : "s"}.</b> Ya están en el <a href="#/catalogo">catálogo</a>, cada uno con su enlace de compra.` +
+      (fallidas.length ? `<br/><span class="error-txt">No se crearon: ${esc(fallidas.join(" · "))}</span>` : "") +
+      (llave ? `<br/><b>Llave del negocio</b> (guárdala: no se vuelve a mostrar):<div class="codigo">${esc(llave)}</div>` : "");
+    alTerminar();
+  };
+
+  const abrir = async (archivo) => {
+    if (!archivo) return;
+    vista.innerHTML = `<p>Leyendo ${esc(archivo.name)}…</p>`;
+    try {
+      datos = await leerArchivo(archivo);
+      mapa = emparejar(datos.encabezados);
+      soltar.querySelector("b").textContent = archivo.name;
+      pintar();
+    } catch (e) {
+      vista.innerHTML = `<p class="error-txt">${esc(e.message || "No se pudo leer el archivo.")}</p>`;
+    }
+  };
+  entrada.onchange = () => abrir(entrada.files[0]);
+  soltar.ondragover = (e) => {
+    e.preventDefault();
+    soltar.classList.add("encima");
+  };
+  soltar.ondragleave = () => soltar.classList.remove("encima");
+  soltar.ondrop = (e) => {
+    e.preventDefault();
+    soltar.classList.remove("encima");
+    abrir(e.dataTransfer.files[0]);
+  };
+}
+
 // ── enrutador ───────────────────────────────────────────────────────────────
 
 async function render(forzar) {
@@ -700,7 +992,7 @@ async function render(forzar) {
   const ruta = location.hash.replace(/^#/, "") || "/";
   document.querySelectorAll(".barra nav a").forEach((a) => {
     const destino = a.getAttribute("href").slice(1);
-    a.classList.toggle("activo", destino === "/" ? ruta === "/" || ruta.startsWith("/comprar") || ruta.startsWith("/pedido") : ruta.startsWith(destino));
+    a.classList.toggle("activo", destino === "/" ? ruta === "/" || ruta === "/catalogo" || ruta.startsWith("/comprar") || ruta.startsWith("/pedido") : ruta.startsWith(destino));
   });
   window.scrollTo(0, 0);
   let m;
@@ -708,6 +1000,7 @@ async function render(forzar) {
   if ((m = ruta.match(/^\/pedido\/(ped_[0-9A-Z]{16})$/))) return vistaPedido(m[1]);
   if (ruta === "/canjear" || forzar === true) return vistaCanjear();
   if (ruta === "/panel") return vistaPanel();
+  if (ruta === "/catalogo") return vistaCatalogo();
   return vistaInicio();
 }
 

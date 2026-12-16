@@ -356,3 +356,36 @@ main:has(.pago) { padding-top: 20px; padding-bottom: 20px; }
   .pago { gap: 12px; }
   .pago .bitacora li { padding: 2px 0; }
 }
+
+/* Importar catálogo */
+.soltar { position: relative; display: grid; gap: 4px; place-items: center; text-align: center; border: 3px dashed var(--tinta); background: var(--papel-2); padding: 22px 12px; cursor: pointer; margin: 12px 0 0; font-weight: 400; }
+.soltar.encima { background: var(--verde-claro); }
+.soltar input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.soltar b { font-size: 17px; font-weight: 900; }
+.soltar span { font-size: 13px; color: var(--tinta-suave); }
+.columnas { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.columnas label { margin: 0; font-size: 13px; }
+.columnas select { padding: 8px; font-size: 14px; margin-top: 4px; }
+.tabla-previa { max-height: 240px; overflow: auto; border: 2px solid var(--tinta); }
+.tabla-previa table { margin: 0; font-size: 13px; }
+.tabla-previa td, .tabla-previa th { padding: 6px 8px; vertical-align: top; }
+.tabla-previa th { position: sticky; top: 0; background: var(--papel); }
+.fila-mala td { background: var(--naranja-claro); }
+.ver-mas { font-weight: 900; text-align: right; margin-top: -4px; }
+@media (max-width: 520px) {
+  /* En el teléfono cabe una tarjeta; el resto queda en el catálogo. */
+  .vales-portada article:nth-of-type(2) { display: none; }
+  .ver-mas { text-align: left; margin-top: -8px; }
+}
+/* Pantallas bajitas: una sola tarjeta en la portada. */
+@media (min-width: 860px) and (max-height: 740px) {
+  .vales-portada article:nth-of-type(2) { display: none; }
+}
+@media (max-width: 520px) and (max-height: 780px) {
+  .portada { gap: 14px; }
+  .portada h1 { font-size: 31px; }
+  .portada .sub { font-size: 15px; margin-bottom: 10px; }
+  .vales-portada { gap: 14px; }
+  .vales-portada .caja { padding: 12px 14px; }
+  .vales-portada .boton { padding: 10px 14px; }
+}
