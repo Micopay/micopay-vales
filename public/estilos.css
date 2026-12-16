@@ -389,3 +389,70 @@ main:has(.pago) { padding-top: 20px; padding-bottom: 20px; }
   .vales-portada .caja { padding: 12px 14px; }
   .vales-portada .boton { padding: 10px 14px; }
 }
+
+/* Panel del negocio: sub-pestañas que caben en una pantalla. */
+main:has(.panel) { padding-top: 16px; padding-bottom: 16px; }
+.panel-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.panel-cab h1 { font-size: 34px; margin: 8px 0 0; }
+.panel-estado { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; }
+.chip { border: 2px solid var(--tinta); background: var(--papel-2); padding: 4px 8px; font-size: 13px; font-weight: 700; }
+.panel-token { margin: 0; font-size: 12px; font-weight: 800; display: grid; gap: 2px; }
+.panel-token input { padding: 6px 8px; font-size: 14px; width: 190px; }
+.subtabs { display: flex; gap: 6px; margin: 14px 0; border-bottom: var(--borde); flex-wrap: wrap; }
+.subtabs a { text-decoration: none; font-weight: 900; font-size: 15px; padding: 8px 14px; border: var(--borde); border-bottom: none; background: var(--papel-2); margin-bottom: -3px; }
+.subtabs a.activo { background: var(--papel); padding-bottom: 11px; }
+.panel-caja { padding: 18px 20px; }
+.panel-caja h2 { font-size: 22px; margin: 0 0 8px; }
+.panel-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.tabla-panel { max-height: calc(100vh - 360px); min-height: 160px; overflow: auto; border: 2px solid var(--tinta); }
+.tabla-panel table { margin: 0; font-size: 14px; }
+.tabla-panel th { position: sticky; top: 0; background: var(--papel); }
+.tabla-panel td { vertical-align: middle; }
+.tabla-panel .nota { margin: 2px 0 0; }
+.enlace-celda { white-space: nowrap; }
+.boton.chico { padding: 5px 10px; font-size: 13px; box-shadow: 2px 2px 0 var(--tinta); }
+.enlace-celda .boton + .boton { margin-left: 6px; }
+.importar { display: grid; gap: 20px; }
+.importar label { margin-top: 10px; }
+.importar .soltar { margin-top: 8px; padding: 16px 12px; }
+.importar .columnas { grid-template-columns: repeat(3, 1fr); }
+.importar select { padding: 8px; font-size: 14px; }
+.importar-der h3 { margin: 0 0 8px; }
+.importar-der .tabla-previa { max-height: calc(100vh - 330px); }
+.previa-vacia { height: 100%; min-height: 160px; display: grid; place-items: center; text-align: center; border: 2px dashed var(--tinta); color: var(--tinta-suave); padding: 16px; }
+.casilla { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-weight: 700; }
+.casilla input { width: auto; }
+.form-dos { display: grid; gap: 0 24px; }
+.integrar { display: grid; gap: 20px; }
+.integrar pre { margin: 8px 0 0; }
+@media (min-width: 860px) {
+  .importar { grid-template-columns: 0.95fr 1.05fr; }
+  .form-dos { grid-template-columns: 1fr 1fr; }
+  .integrar { grid-template-columns: repeat(3, 1fr); align-items: start; }
+}
+@media (max-width: 520px) {
+  .panel-cab h1 { font-size: 28px; }
+  .panel-estado { justify-content: flex-start; }
+  .panel-token input { width: 100%; }
+  .panel-token { width: 100%; }
+  .subtabs a { font-size: 13px; padding: 6px 8px; }
+  .subtabs a.activo { padding-bottom: 9px; }
+  .panel-caja { padding: 14px; }
+  .tabla-panel { max-height: 380px; }
+  .tabla-panel th:nth-child(3), .tabla-panel td:nth-child(3), .tabla-panel th:nth-child(4), .tabla-panel td:nth-child(4) { display: none; }
+  .importar .columnas { grid-template-columns: 1fr 1fr; }
+}
+.columnas-det { margin-top: 12px; border: 2px solid var(--tinta); padding: 8px 10px; background: var(--papel); }
+.columnas-det summary { cursor: pointer; font-size: 14px; line-height: 1.4; }
+.columnas-det .cambiar { text-decoration: underline; font-weight: 800; margin-left: 4px; }
+.columnas-det .columnas { margin-top: 8px; }
+.columnas-det label { margin-top: 0; }
+#i-msg { margin: 10px 0 0; }
+#i-msg .codigo { margin-bottom: 0; }
+.panel-caja { padding: 16px 20px; }
+.subtabs { margin: 12px 0; }
+@media (max-width: 520px) {
+  .panel-caja { padding: 14px; }
+  .importar-der .tabla-previa { max-height: 220px; }
+  .previa-vacia { min-height: 80px; }
+}

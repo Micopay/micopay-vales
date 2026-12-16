@@ -577,112 +577,155 @@ function puedeSimular(plantilla) {
   return salud.modo_pey !== "live" || plantilla?.permite_simular === 1 || Boolean(tokenAdmin());
 }
 
-async function vistaPanel() {
-  const base = location.origin;
+// Panel del negocio en sub-pestañas (#/panel/<pestaña>), cada una cabe en una
+// pantalla. El token de administración se escribe una vez, arriba, y lo usan
+// "Importar catálogo" y "Crear un vale".
+const PESTANAS = [
+  ["vales", "Tus vales"],
+  ["importar", "Importar catálogo"],
+  ["crear", "Crear un vale"],
+  ["integrar", "Integrar"],
+];
+
+async function vistaPanel(pestana) {
+  const actual = PESTANAS.some(([k]) => k === pestana) ? pestana : "vales";
   app.innerHTML = `
-    <span class="etiqueta verde">Panel del negocio</span>
-    <h1 style="margin-top:12px">Tus vales</h1>
-    <p class="sub">Crea un vale para tu servicio, comparte el enlace y recibe el pago directo en tu cuenta con CoDi.</p>
-    <div class="dos">
-      <section>
-        <div class="caja">
-          <h2>Cuenta de Pey</h2>
-          <div class="dato"><span>Estado</span><span>${salud.modo_pey === "live" ? "Conectada · producción" : "Conectada · modo demo"}</span></div>
-          <div class="dato"><span>El dinero llega a</span><span>Tu cuenta CoDi, directo</span></div>
-          <div class="dato"><span>MicoPay toca el dinero</span><span>Nunca</span></div>
+    <div class="panel">
+      <div class="panel-cab">
+        <div>
+          <span class="etiqueta verde">Panel del negocio</span>
+          <h1>Tus vales</h1>
         </div>
-        <div class="caja" id="lista"><h2>Plantillas activas</h2><p>Cargando…</p></div>
-      </section>
-      <section>
-        <div class="caja" id="importar">
-          <span class="etiqueta naranja">Nuevo</span>
-          <h2 style="margin-top:10px">Importar catálogo</h2>
-          <p>Sube un Excel o CSV con tus productos o servicios. Cada fila se convierte en un vale que se cobra con CoDi.</p>
-          <label class="soltar" id="i-soltar">
-            <input type="file" id="i-archivo" accept=".xlsx,.xls,.csv,.txt" />
-            <b>Arrastra tu archivo aquí</b><span>o haz clic para elegirlo · .xlsx o .csv</span>
-          </label>
-          <p class="nota" style="margin:8px 0 0"><a href="/ejemplo-catalogo.csv" download>Descargar un ejemplo</a></p>
-          <div id="i-vista"></div>
+        <div class="panel-estado">
+          <span class="chip">${salud.modo_pey === "live" ? "Pey conectada · producción" : "Pey conectada · modo demo"}</span>
+          <span class="chip">El dinero llega directo a tu cuenta CoDi · MicoPay nunca lo toca</span>
+          <label class="panel-token">Token de administración<input id="p-token" type="password" autocomplete="off" placeholder="para crear vales" /></label>
         </div>
-        <form class="caja" id="nueva">
-          <h2>Nueva plantilla</h2>
+      </div>
+      <nav class="subtabs">${PESTANAS.map(([k, t]) => `<a href="#/panel/${k}" class="${k === actual ? "activo" : ""}">${t}</a>`).join("")}</nav>
+      <div id="p-contenido"></div>
+    </div>`;
+  const token = document.getElementById("p-token");
+  token.value = tokenAdmin();
+  token.oninput = () => {
+    try {
+      sessionStorage.setItem("admin", token.value.trim());
+    } catch {
+      // sin sessionStorage
+    }
+  };
+  const contenido = document.getElementById("p-contenido");
+  if (actual === "vales") return panelVales(contenido);
+  if (actual === "importar") return panelImportar(contenido);
+  if (actual === "crear") return panelCrear(contenido);
+  return panelIntegrar(contenido);
+}
+
+const TIPO_DE_VALE = { entrega: "Entrega", catalogo: "Consulta", sofia: "Agente de IA" };
+
+async function panelVales(contenido) {
+  const base = location.origin;
+  contenido.innerHTML = `<div class="caja panel-caja">Cargando…</div>`;
+  const { ok, datos } = await api("/api/plantillas");
+  const lista = ok ? datos.plantillas : [];
+  contenido.innerHTML = `
+    <div class="caja panel-caja">
+      <div class="panel-fila">
+        <h2>${lista.length} vale${lista.length === 1 ? "" : "s"} a la venta</h2>
+        <div class="acciones" style="margin:0"><a class="boton claro" href="#/panel/importar">Importar catálogo</a><a class="boton" href="#/panel/crear">Crear un vale</a></div>
+      </div>
+      ${lista.length
+        ? `<div class="tabla-panel"><table>
+            <tr><th>Vale</th><th>Precio</th><th>Tipo</th><th>Canje</th><th>Enlace de compra</th></tr>
+            ${lista
+              .map(
+                (p) => `<tr>
+                  <td><b>${esc(p.nombre)}</b><div class="nota">${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} por compra · ${p.vigencia_dias} días</div></td>
+                  <td>${pesos(p.precio_centavos)}</td>
+                  <td>${TIPO_DE_VALE[p.servicio] || esc(p.servicio)}</td>
+                  <td>${p.canje === "negocio" ? "Con llave" : "Autoservicio"}</td>
+                  <td class="enlace-celda"><a class="boton claro chico" href="#/comprar/${esc(p.id)}">Abrir</a><button class="boton claro chico" data-enlace="${esc(base)}/#/comprar/${esc(p.id)}">Copiar</button></td>
+                </tr>`,
+              )
+              .join("")}
+          </table></div>`
+        : `<p>Todavía no hay vales. Importa tu catálogo o crea el primero.</p>`}
+    </div>`;
+  contenido.querySelectorAll("[data-enlace]").forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(b.dataset.enlace);
+        b.textContent = "Copiado";
+      } catch {
+        b.textContent = "No se pudo";
+      }
+    };
+  });
+}
+
+function panelImportar(contenido) {
+  contenido.innerHTML = `
+    <div class="caja panel-caja importar">
+      <div class="importar-izq">
+        <p class="nota" style="margin-top:0">Sube un Excel o CSV con tus productos o servicios. Cada fila se convierte en un vale que se cobra con CoDi. El archivo se lee en tu navegador.</p>
+        <label class="soltar" id="i-soltar">
+          <input type="file" id="i-archivo" accept=".xlsx,.xls,.csv,.txt" />
+          <b>Arrastra tu archivo aquí</b><span>o haz clic para elegirlo · .xlsx o .csv · <a href="/ejemplo-catalogo.csv" download>ejemplo</a></span>
+        </label>
+        <div id="i-vista"></div>
+      </div>
+      <div class="importar-der" id="i-previa">
+        <div class="previa-vacia">Aquí verás cada fila convertida en vale, con sus errores marcados, antes de crear nada.</div>
+      </div>
+    </div>`;
+  prepararImportacion(() => {});
+}
+
+function panelCrear(contenido) {
+  const base = location.origin;
+  contenido.innerHTML = `
+    <form class="caja panel-caja" id="nueva">
+      <h2>Crear un vale</h2>
+      <div class="form-dos">
+        <div>
           <label for="f-nombre">Nombre del vale</label><input id="f-nombre" required maxlength="80" placeholder="Ej. 10 viajes" />
           <label for="f-incluye">Qué incluye</label><input id="f-incluye" required maxlength="300" placeholder="Ej. Un viaje por vale" />
           <div class="fila">
             <div><label for="f-precio">Precio (MXN)</label><input id="f-precio" required type="number" min="0.01" step="0.01" value="0.01" /></div>
-            <div><label for="f-vales">Vales por compra</label><input id="f-vales" required type="number" min="1" max="20" value="2" /></div>
+            <div><label for="f-vales">Vales por compra</label><input id="f-vales" required type="number" min="1" max="20" value="1" /></div>
           </div>
+        </div>
+        <div>
           <div class="fila">
             <div><label for="f-vigencia">Vigencia (días)</label><input id="f-vigencia" required type="number" min="1" max="365" value="30" /></div>
             <div><label for="f-servicio">Qué entrega el canje</label>
-              <select id="f-servicio"><option value="entrega">Producto o servicio que entrega el negocio</option><option value="catalogo">Consulta al catálogo (demo)</option><option value="sofia">Conversación con SofIA</option></select></div>
+              <select id="f-servicio"><option value="entrega">Producto o servicio</option><option value="catalogo">Consulta al catálogo (demo)</option><option value="sofia">Conversación con SofIA</option></select></div>
           </div>
           <label for="f-canje">Quién canjea</label>
           <select id="f-canje">
-            <option value="autoservicio">Autoservicio: el sistema entrega el servicio al canjear</option>
+            <option value="autoservicio">Autoservicio: el sistema entrega al canjear</option>
             <option value="negocio">El negocio, con su llave de canje</option>
           </select>
-          <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="f-simular" style="width:auto" /> Permitir pago simulado (vale de demostración)</label>
           <div id="f-negocio-caja" hidden><label for="f-negocio">Nombre del negocio</label><input id="f-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
-          <label for="f-token">Token de administración</label><input id="f-token" type="password" required autocomplete="off" />
-          <button class="boton ancho" style="margin-top:16px">Crear vale</button>
-          <p id="f-msg"></p>
-        </form>
-        <div class="caja">
-          <h2>Intégralo como quieras</h2>
-          <h3>1 · Sin programar</h3>
-          <p>Comparte el enlace o imprime su QR. Canjeas desde tu celular en <b>Canjear</b>.</p>
-          <h3>2 · Botón en tu sitio</h3>
-          <pre>&lt;a href="${esc(base)}/#/comprar/TU-PLANTILLA"&gt;Comprar con CoDi&lt;/a&gt;</pre>
-          <h3>3 · API y webhooks</h3>
-          <pre>POST ${esc(base)}/api/pedidos
-{ "plantilla_id": "TU-PLANTILLA", "compromisos": [...] }
-
-POST ${esc(base)}/api/canjes
-Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
-{ "modo": "codigo", "codigo": "…", "operacion_id": "…" }</pre>
+          <label class="casilla"><input type="checkbox" id="f-simular" /> Permitir pago simulado (vale de demostración)</label>
         </div>
-      </section>
-    </div>`;
-
-  const pintarLista = async () => {
-    const { datos } = await api("/api/plantillas");
-    document.getElementById("lista").innerHTML =
-      `<h2>Plantillas activas</h2>` +
-      (datos.plantillas || [])
-        .map(
-          (p) => `
-        <div style="border-top:2px solid var(--papel-2);padding:12px 0">
-          <b>${esc(p.nombre)}</b> · ${pesos(p.precio_centavos)} · ${p.vales_por_pedido} vale${p.vales_por_pedido > 1 ? "s" : ""} · ${p.vigencia_dias} días · ${p.canje === "negocio" ? "lo canjea el negocio" : "autoservicio"}
-          <div class="codigo" style="font-size:12px">${esc(base)}/#/comprar/${esc(p.id)}</div>
-        </div>`,
-        )
-        .join("");
-  };
-  pintarLista();
-
-  const token = document.getElementById("f-token");
-  try {
-    token.value = sessionStorage.getItem("admin") || "";
-  } catch {
-    // sin sessionStorage
-  }
-  prepararImportacion(pintarLista);
+      </div>
+      <button class="boton ancho" style="margin-top:16px">Crear vale</button>
+      <p id="f-msg"></p>
+    </form>`;
   const selCanje = document.getElementById("f-canje");
   selCanje.onchange = () => (document.getElementById("f-negocio-caja").hidden = selCanje.value !== "negocio");
   document.getElementById("nueva").onsubmit = async (e) => {
     e.preventDefault();
+    const msg = document.getElementById("f-msg");
+    const token = tokenAdmin();
+    if (!token) {
+      msg.innerHTML = `<span class="error-txt">Escribe el token de administración arriba.</span>`;
+      return;
+    }
     const nombre = document.getElementById("f-nombre").value.trim();
-    const id = nombre
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 36) || "vale";
     const cuerpo = {
-      id: `${id}-${Math.random().toString(36).slice(2, 6)}`,
+      id: idDePlantilla(nombre),
       nombre,
       incluye: document.getElementById("f-incluye").value.trim(),
       precio_centavos: Math.round(Number(document.getElementById("f-precio").value) * 100),
@@ -691,13 +734,7 @@ Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
       servicio: document.getElementById("f-servicio").value,
       permite_simular: document.getElementById("f-simular").checked,
     };
-    try {
-      sessionStorage.setItem("admin", token.value);
-    } catch {
-      // sin sessionStorage
-    }
-    const msg = document.getElementById("f-msg");
-    const deAdmin = { authorization: `Bearer ${token.value}` };
+    const deAdmin = { authorization: `Bearer ${token}` };
     let llaveNueva = "";
     if (selCanje.value === "negocio") {
       const nombreNegocio = document.getElementById("f-negocio").value.trim();
@@ -716,16 +753,46 @@ Authorization: Bearer &lt;llave del negocio&gt;   (si lo canjea el negocio)
     }
     const r = await api("/api/plantillas", cuerpo, deAdmin);
     if (r.ok) {
-      msg.innerHTML = `<b>Listo.</b> Enlace de compra: <a href="#/comprar/${esc(cuerpo.id)}">${esc(base)}/#/comprar/${esc(cuerpo.id)}</a>` +
+      msg.innerHTML =
+        `<b>Listo.</b> Enlace de compra: <a href="#/comprar/${esc(cuerpo.id)}">${esc(base)}/#/comprar/${esc(cuerpo.id)}</a>` +
         (llaveNueva ? `<br/><b>Llave de canje</b> (guárdala: no se vuelve a mostrar):<div class="codigo">${esc(llaveNueva)}</div>` : "");
       e.target.reset();
       document.getElementById("f-negocio-caja").hidden = true;
-      token.value = sessionStorage.getItem("admin") || "";
-      pintarLista();
     } else {
       msg.innerHTML = `<span class="error-txt">${esc(r.datos.mensaje || "No se pudo crear.")}</span>`;
     }
   };
+}
+
+function panelIntegrar(contenido) {
+  const base = location.origin;
+  contenido.innerHTML = `
+    <div class="integrar">
+      <div class="caja panel-caja">
+        <span class="etiqueta naranja">1</span>
+        <h3 style="margin-top:8px">Sin programar</h3>
+        <p>Comparte el enlace de compra o imprime su QR. Canjeas desde tu celular en <b>Canjear</b>.</p>
+      </div>
+      <div class="caja panel-caja">
+        <span class="etiqueta naranja">2</span>
+        <h3 style="margin-top:8px">Botón en tu sitio</h3>
+        <pre>&lt;a href="${esc(base)}/#/comprar/TU-VALE"&gt;
+  Comprar con CoDi
+&lt;/a&gt;</pre>
+      </div>
+      <div class="caja panel-caja">
+        <span class="etiqueta naranja">3</span>
+        <h3 style="margin-top:8px">API y webhooks</h3>
+        <pre>POST /api/pedidos
+{ "plantilla_id": "TU-VALE",
+  "compromisos": [...] }
+
+POST /api/canjes
+Authorization: Bearer &lt;llave&gt;
+{ "modo": "codigo", "codigo": "…",
+  "operacion_id": "…" }</pre>
+      </div>
+    </div>`;
 }
 
 // ── importar catálogo ───────────────────────────────────────────────────────
@@ -856,6 +923,7 @@ function prepararImportacion(alTerminar) {
   const vista = document.getElementById("i-vista");
   let datos = null;
   let mapa = {};
+  let columnasAbiertas = false;
 
   const pintar = () => {
     const filas = datos.filas.slice(0, MAX_FILAS).map((f) => filaAPlantilla(f, datos.encabezados, mapa));
@@ -863,11 +931,8 @@ function prepararImportacion(alTerminar) {
     const opciones = (sel) =>
       `<option value="-1">— ninguna —</option>` +
       datos.encabezados.map((e, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${esc(e || `Columna ${i + 1}`)}</option>`).join("");
-    vista.innerHTML = `
-      <h3 style="margin-top:16px">Columnas</h3>
-      <div class="columnas">${CAMPOS.map((c) => `<label>${c.etiqueta}<select data-campo="${c.clave}">${opciones(mapa[c.clave])}</select></label>`).join("")}</div>
-      <p class="nota">Sin columna de vales: 1 por compra. Sin vigencia: 30 días. Sin descripción: se arma con las demás columnas.</p>
-      <h3 style="margin-top:12px">${buenas.length} de ${filas.length} filas listas${datos.filas.length > MAX_FILAS ? ` (solo las primeras ${MAX_FILAS})` : ""}</h3>
+    document.getElementById("i-previa").innerHTML = `
+      <h3>${buenas.length} de ${filas.length} filas listas${datos.filas.length > MAX_FILAS ? ` (solo las primeras ${MAX_FILAS})` : ""}</h3>
       <div class="tabla-previa"><table>
         <tr><th>Vale</th><th>Incluye</th><th>Precio</th><th></th></tr>
         ${filas
@@ -877,17 +942,27 @@ function prepararImportacion(alTerminar) {
               <td>${f.errores.length ? `<span class="error-txt">${esc(f.errores.join(", "))}</span>` : "✓"}</td></tr>`,
           )
           .join("")}
-      </table></div>
+      </table></div>`;
+    // Resumen del emparejamiento en una línea; se despliega para cambiarlo.
+    const resumen = CAMPOS.filter((c) => mapa[c.clave] >= 0)
+      .map((c) => `${c.etiqueta.replace(/ \(.*\)/, "")} ← ${esc(datos.encabezados[mapa[c.clave]])}`)
+      .join(" · ");
+    vista.innerHTML = `
+      <details class="columnas-det" ${columnasAbiertas ? "open" : ""}>
+        <summary><b>Columnas:</b> ${resumen || "ninguna emparejada"} <span class="cambiar">cambiar</span></summary>
+        <div class="columnas">${CAMPOS.map((c) => `<label>${c.etiqueta}<select data-campo="${c.clave}">${opciones(mapa[c.clave])}</select></label>`).join("")}</div>
+        <p class="nota" style="margin:6px 0 0">Sin columna de vales: 1 por compra. Sin vigencia: 30 días. Sin descripción: se arma con las demás columnas.</p>
+      </details>
       <label for="i-canje">Quién canjea</label>
       <select id="i-canje">
         <option value="autoservicio">Autoservicio: el sistema entrega al canjear</option>
         <option value="negocio">El negocio, con su llave de canje</option>
       </select>
       <div id="i-negocio-caja" hidden><label for="i-negocio">Nombre del negocio</label><input id="i-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="i-simular" style="width:auto" /> Permitir pago simulado (vales de demostración)</label>
-      <label for="i-token">Token de administración</label><input id="i-token" type="password" autocomplete="off" />
-      <button class="boton ancho" style="margin-top:16px" id="i-crear" ${buenas.length ? "" : "disabled"}>Crear ${buenas.length} vale${buenas.length === 1 ? "" : "s"}</button>
+      <label class="casilla"><input type="checkbox" id="i-simular" /> Permitir pago simulado (vales de demostración)</label>
+      <button class="boton ancho" style="margin-top:12px" id="i-crear" ${buenas.length ? "" : "disabled"}>Crear ${buenas.length} vale${buenas.length === 1 ? "" : "s"}</button>
       <p id="i-msg"></p>`;
+    vista.querySelector("details").ontoggle = (e) => (columnasAbiertas = e.target.open);
     vista.querySelectorAll("[data-campo]").forEach((s) => {
       s.onchange = () => {
         mapa[s.dataset.campo] = Number(s.value);
@@ -896,18 +971,15 @@ function prepararImportacion(alTerminar) {
     });
     const selCanje = document.getElementById("i-canje");
     selCanje.onchange = () => (document.getElementById("i-negocio-caja").hidden = selCanje.value !== "negocio");
-    const token = document.getElementById("i-token");
-    token.value = tokenAdmin();
-    document.getElementById("i-crear").onclick = () => crear(buenas, token.value, selCanje.value, document.getElementById("i-simular").checked);
+    document.getElementById("i-crear").onclick = () => crear(buenas, tokenAdmin(), selCanje.value, document.getElementById("i-simular").checked);
   };
 
   const crear = async (filas, token, canje, simular) => {
     const msg = document.getElementById("i-msg");
     const boton = document.getElementById("i-crear");
-    try {
-      sessionStorage.setItem("admin", token);
-    } catch {
-      // sin sessionStorage
+    if (!token) {
+      msg.innerHTML = `<span class="error-txt">Escribe el token de administración arriba.</span>`;
+      return;
     }
     const deAdmin = { authorization: `Bearer ${token}` };
     boton.disabled = true;
@@ -951,9 +1023,9 @@ function prepararImportacion(alTerminar) {
         if (r.status === 401) break;
       }
     }
-    boton.textContent = "Listo";
+    boton.remove();
     msg.innerHTML =
-      `<b>${creadas} vale${creadas === 1 ? "" : "s"} creado${creadas === 1 ? "" : "s"}.</b> Ya están en el <a href="#/catalogo">catálogo</a>, cada uno con su enlace de compra.` +
+      `<b>${creadas} vale${creadas === 1 ? "" : "s"} creado${creadas === 1 ? "" : "s"}.</b> Ya están en <a href="#/panel/vales">Tus vales</a> y en el <a href="#/catalogo">catálogo</a>, cada uno con su enlace de compra.` +
       (fallidas.length ? `<br/><span class="error-txt">No se crearon: ${esc(fallidas.join(" · "))}</span>` : "") +
       (llave ? `<br/><b>Llave del negocio</b> (guárdala: no se vuelve a mostrar):<div class="codigo">${esc(llave)}</div>` : "");
     alTerminar();
@@ -999,7 +1071,7 @@ async function render(forzar) {
   if ((m = ruta.match(/^\/comprar\/([\w-]+)$/))) return vistaComprar(decodeURIComponent(m[1]));
   if ((m = ruta.match(/^\/pedido\/(ped_[0-9A-Z]{16})$/))) return vistaPedido(m[1]);
   if (ruta === "/canjear" || forzar === true) return vistaCanjear();
-  if (ruta === "/panel") return vistaPanel();
+  if ((m = ruta.match(/^\/panel(?:\/(\w+))?$/))) return vistaPanel(m[1]);
   if (ruta === "/catalogo") return vistaCatalogo();
   return vistaInicio();
 }
