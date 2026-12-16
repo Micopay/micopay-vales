@@ -955,10 +955,10 @@ function prepararImportacion(alTerminar) {
       </details>
       <label for="i-canje">Quién canjea</label>
       <select id="i-canje">
+        <option value="negocio" selected>El negocio, con su llave (para productos que se entregan en persona)</option>
         <option value="autoservicio">Autoservicio: el sistema entrega al canjear</option>
-        <option value="negocio">El negocio, con su llave de canje</option>
       </select>
-      <div id="i-negocio-caja" hidden><label for="i-negocio">Nombre del negocio</label><input id="i-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
+      <div id="i-negocio-caja"><label for="i-negocio">Nombre del negocio</label><input id="i-negocio" maxlength="80" placeholder="Ej. Refaccionaria El Tornillo" /></div>
       <label class="casilla"><input type="checkbox" id="i-simular" /> Permitir pago simulado (vales de demostración)</label>
       <button class="boton ancho" style="margin-top:12px" id="i-crear" ${buenas.length ? "" : "disabled"}>Crear ${buenas.length} vale${buenas.length === 1 ? "" : "s"}</button>
       <p id="i-msg"></p>`;
@@ -1034,11 +1034,15 @@ function prepararImportacion(alTerminar) {
       return;
     }
     if (tokenRechazado) fallidas.push("el resto: el token de administración dejó de ser válido");
+    // Listo: las opciones ya no hacen falta y dejan lugar al resultado.
     boton.remove();
+    vista.querySelectorAll('label[for="i-canje"], #i-canje, #i-negocio-caja, .casilla').forEach((e) => e.remove());
     msg.innerHTML =
       `<b>${creadas} vale${creadas === 1 ? "" : "s"} creado${creadas === 1 ? "" : "s"}.</b> Ya están en <a href="#/panel/vales">Tus vales</a> y en el <a href="#/catalogo">catálogo</a>, cada uno con su enlace de compra.` +
       (fallidas.length ? `<br/><span class="error-txt">No se crearon: ${esc(fallidas.join(" · "))}</span>` : "") +
-      (llave ? `<br/><b>Llave del negocio</b> (guárdala: no se vuelve a mostrar):<div class="codigo">${esc(llave)}</div>` : "");
+      (llave ? `<br/><b>Llave del negocio</b> (guárdala: no se vuelve a mostrar). Ya quedó guardada en este dispositivo para canjear:<div class="codigo">${esc(llave)}</div>` : "");
+    // El dispositivo que importa suele ser el del mostrador: la pantalla de canje ya la tiene.
+    if (llave) guardar(CLAVE_LLAVE, llave);
     alTerminar();
   };
 

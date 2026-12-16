@@ -456,3 +456,5 @@ main:has(.panel) { padding-top: 16px; padding-bottom: 16px; }
   .importar-der .tabla-previa { max-height: 220px; }
   .previa-vacia { min-height: 80px; }
 }
+.importar input, .importar select { padding: 7px 10px; font-size: 15px; }
+.importar label { margin-top: 8px; }
