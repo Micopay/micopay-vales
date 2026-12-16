@@ -7,6 +7,7 @@ export interface Env {
   PEY_WEBHOOK_SECRET: string;
   PEY_BANK_ACCOUNT_ID?: string;
   ADMIN_TOKEN?: string;
+  JURADO_TOKEN?: string; // acceso de prueba limitado; borrar el secreto lo apaga
   SESIONES_SECRET?: string; // deriva los pases de sesión
   SOFIA_SECRET?: string; // compartido con el backend de SofIA
   SOFIA_DEMO_URL?: string; // destino del POST con el pase
@@ -76,6 +77,13 @@ export function esUniqueDe(e: unknown, tablaColumna: string): boolean {
 
 export function esAdmin(req: Request, env: Env): boolean {
   return Boolean(env.ADMIN_TOKEN) && req.headers.get("authorization") === `Bearer ${env.ADMIN_TOKEN}`;
+}
+
+// El jurado (o cualquier prueba externa) puede dar de alta negocios y vales,
+// pero sus vales cuestan $0.01 y aceptan pago simulado: con su token no se
+// cobra de verdad a nadie ni se toca nada del administrador.
+export function esJurado(req: Request, env: Env): boolean {
+  return Boolean(env.JURADO_TOKEN) && req.headers.get("authorization") === `Bearer ${env.JURADO_TOKEN}`;
 }
 
 export function bearer(req: Request): string | null {

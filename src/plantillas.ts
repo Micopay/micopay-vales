@@ -1,6 +1,6 @@
 // Plantillas: cada negocio define aquí qué vende (E4, E8).
 
-import { error, esAdmin, esUniqueDe, json, leerJson, type Env } from "./comun";
+import { error, esAdmin, esJurado, esUniqueDe, json, leerJson, type Env } from "./comun";
 import { FORMATO_ID } from "./negocios";
 
 export async function listarPlantillas(env: Env): Promise<Response> {
@@ -21,8 +21,14 @@ function texto(valor: unknown, max: number): string | null {
 }
 
 export async function crearPlantilla(req: Request, env: Env): Promise<Response> {
-  if (!esAdmin(req, env)) return error(401, "no_autorizado", "Se requiere el token de administración.");
+  const jurado = !esAdmin(req, env) && esJurado(req, env);
+  if (!esAdmin(req, env) && !jurado) return error(401, "no_autorizado", "Se requiere el token de administración.");
   const c = await leerJson(req);
+  // Con el token de jurado el precio queda en $0.01 y se puede simular el pago.
+  if (jurado) {
+    c.precio_centavos = 1;
+    c.permite_simular = true;
+  }
   const plantilla = {
     id: typeof c.id === "string" && FORMATO_ID.test(c.id) ? c.id : null,
     nombre: texto(c.nombre, 80),

@@ -14,6 +14,7 @@ export default defineConfig(async () => {
             PEY_WEBHOOK_SECRET: "whsec_cHJ1ZWJhcy1zb2xhbWVudGUtbm8tZXMtcmVhbA==",
             PEY_BANK_ACCOUNT_ID: "01JCUENTAPRUEBAS0000000000",
             ADMIN_TOKEN: "admin-pruebas",
+            JURADO_TOKEN: "jurado-pruebas",
             SESIONES_SECRET: "sesiones-pruebas-no-es-real",
             SOFIA_SECRET: "sofia-pruebas",
             SOFIA_DEMO_URL: "https://sofia.test/demo/entrar",

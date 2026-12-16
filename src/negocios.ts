@@ -4,7 +4,7 @@
 // ese negocio. Cada llave se entrega una sola vez; la base guarda su huella.
 
 import { huellaLlave, nuevaLlave } from "./claves";
-import { bearer, error, esAdmin, esUniqueDe, json, leerJson, type Env } from "./comun";
+import { bearer, error, esAdmin, esJurado, esUniqueDe, json, leerJson, type Env } from "./comun";
 
 export const FORMATO_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 
@@ -24,7 +24,7 @@ async function insertarLlave(env: Env, negocioId: string, nombre: string) {
 }
 
 export async function crearNegocio(req: Request, env: Env): Promise<Response> {
-  if (!esAdmin(req, env)) return error(401, "no_autorizado", "Se requiere el token de administración.");
+  if (!esAdmin(req, env) && !esJurado(req, env)) return error(401, "no_autorizado", "Se requiere el token de administración.");
   const c = await leerJson(req);
   const id = typeof c.id === "string" && FORMATO_ID.test(c.id) ? c.id : null;
   const nombre = nombreValido(c.nombre, 80);
