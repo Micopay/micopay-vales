@@ -1002,6 +1002,7 @@ function prepararImportacion(alTerminar) {
       llave = n.datos.llave;
     }
     let creadas = 0;
+    let tokenRechazado = false;
     const fallidas = [];
     for (const [i, f] of filas.entries()) {
       boton.textContent = `Creando ${i + 1} de ${filas.length}…`;
@@ -1018,11 +1019,21 @@ function prepararImportacion(alTerminar) {
       };
       const r = await api("/api/plantillas", cuerpo, deAdmin);
       if (r.ok) creadas++;
-      else {
-        fallidas.push(`${f.nombre}: ${r.datos.mensaje || "error"}`);
-        if (r.status === 401) break;
-      }
+      else if (r.status === 401) {
+        tokenRechazado = true;
+        break;
+      } else fallidas.push(`${f.nombre}: ${r.datos.mensaje || "error"}`);
     }
+    // Sin nada creado (por ejemplo, token equivocado) se puede corregir y reintentar.
+    if (creadas === 0) {
+      boton.disabled = false;
+      boton.textContent = `Crear ${filas.length} vale${filas.length === 1 ? "" : "s"}`;
+      msg.innerHTML = `<span class="error-txt">${
+        tokenRechazado ? "El token de administración no es válido. Revísalo arriba y vuelve a intentar." : `No se creó ningún vale: ${esc(fallidas.join(" · "))}`
+      }</span>`;
+      return;
+    }
+    if (tokenRechazado) fallidas.push("el resto: el token de administración dejó de ser válido");
     boton.remove();
     msg.innerHTML =
       `<b>${creadas} vale${creadas === 1 ? "" : "s"} creado${creadas === 1 ? "" : "s"}.</b> Ya están en <a href="#/panel/vales">Tus vales</a> y en el <a href="#/catalogo">catálogo</a>, cada uno con su enlace de compra.` +
