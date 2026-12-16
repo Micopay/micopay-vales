@@ -31,7 +31,7 @@ Un vale no es dinero. No se recarga, no se retira y no se cambia por efectivo: e
 
 **Para quién**
 
-La demo usa un catálogo ficticio de refacciones: cada vale da una consulta (pieza, número de parte y proveedores). Sirve igual para una clínica, un transporte, una escuela o un servicio de IA. Se integra en tres niveles: un enlace o QR sin programar, un botón en el sitio del negocio, o la API con webhooks. También sirve a programas de gobierno que entregan servicios en vez de dinero: solo los establecimientos afiliados canjean.
+Todo lo que se vende puede ser un vale: una pieza, una consulta, una cita. El negocio sube su catálogo en Excel y cada artículo queda listo para cobrarse con CoDi; al canjear, la pantalla dice qué entregar. La demo usa una refaccionaria ficticia. Sirve igual para una clínica o un servicio de IA, y se integra con un enlace, un botón o la API. También sirve a programas de gobierno que entregan servicios en vez de dinero: solo los establecimientos afiliados canjean.
 
 **Lo que sigue**
 
@@ -39,7 +39,7 @@ El diseño ya está listo para un canje con prueba de conocimiento cero: el nego
 
 ## Demo pública
 
-- URL: **https://vales.micopay.com.mx** *(cobros CoDi reales de $0.01 con la API de Pey)*
+- URL: **https://vales.micopay.com.mx** *(cobros CoDi reales de $0.01 con la API de Pey; el vale de demostración también tiene **Simular pago**, marcado como simulado en el registro)*
 - No requiere cuenta ni invitación.
 - Código: **https://github.com/Micopay/micopay-vales**
 
@@ -54,6 +54,7 @@ El diseño ya está listo para un canje con prueba de conocimiento cero: el nego
 1. Abre la demo y elige **Consulta al catálogo de refacciones** → **Comprar con CoDi**.
 2. Toca **Pagar con CoDi**. Se crea el cobro y aparece el QR CoDi con su tiempo de vencimiento (6 minutos).
 3. Abre la app de tu banco, entra a **CoDi** y escanea el QR. El cobro es de **$0.01 MXN** y llega a la cuenta del proyecto.
+   Sin app con CoDi, toca **Simular pago (sin dinero)**: recorre el mismo camino (webhook firmado y conciliado) y el registro lo marca como pago simulado.
 4. Sin hacer nada más, la pantalla cambia a **Pagado** y muestra tus **2 vales**, cada uno con su QR y su código. A la derecha, el **Registro de eventos** muestra el cobro, el webhook de Pey con su firma verificada, la confirmación del pago y la emisión de los vales.
 
 Los vales se guardan en el navegador donde compraste. Usa el mismo navegador para verlos.
@@ -71,10 +72,11 @@ Consultas de ejemplo: `balatas para Tsuru 2015`, `bomba de agua jetta`, `filtro 
 **Panel del negocio**
 
 10. En **Negocio** se ven el estado de la cuenta de Pey, las plantillas activas con su enlace de compra y los tres niveles de integración. Crear plantillas requiere un token de administración que no se comparte; cómo funciona se ve en el código.
+11. En **Importar catálogo**, toca **Descargar un ejemplo** y súbelo (o cualquier Excel o CSV con nombre y precio). Verás la vista previa con las columnas emparejadas y cada fila convertida en vale; crearlos requiere el token. Los vales importados aparecen en la portada y en **Ver todo el catálogo**; al canjear uno, la pantalla dice qué pieza entregar.
 
 **Qué comprueban nuestras pruebas automáticas**
 
-Pago correcto → 2 vales; webhook reenviado, mismo pago con otro identificador y segundo pago al mismo QR → sin vales extra; firma inválida, cuerpo alterado o marca de tiempo vieja → rechazado; importe o cuenta destino incorrectos → sin vales; 10 canjes simultáneos del mismo vale → solo uno gana; reanudar una operación → mismo resultado sin gastar otro vale; vale que canjea el negocio sin su llave o con la de otro negocio → rechazado y el vale sigue disponible.
+Pago correcto → 2 vales; webhook reenviado, mismo pago con otro identificador y segundo pago al mismo QR → sin vales extra; firma inválida, cuerpo alterado o marca de tiempo vieja → rechazado; importe o cuenta destino incorrectos → sin vales; 10 canjes simultáneos del mismo vale → solo uno gana; reanudar una operación → mismo resultado sin gastar otro vale; vale que canjea el negocio sin su llave o con la de otro negocio → rechazado y el vale sigue disponible; pago simulado en un vale que no es de demostración → rechazado; vale de entrega → el canje dice qué entregar y no se repite.
 
 El diseño, el modelo de seguridad con sus límites y el camino a conocimiento cero están en `docs/DISEÑO.md` del repositorio.
 
@@ -93,6 +95,7 @@ El diseño, el modelo de seguridad con sus límites y el camino a conocimiento c
 - Cloudflare Workers, Static Assets y D1 (alojamiento y base de datos).
 - `qrcode-generator` 1.4.4 (Kazuhiko Arase, licencia MIT): dibuja los QR.
 - `jsQR` 1.4.0 (cozmo, licencia Apache 2.0): lee QR con la cámara cuando el navegador no tiene `BarcodeDetector`.
+- SheetJS Community Edition 0.20.3 (SheetJS LLC, licencia Apache 2.0): lee los Excel del importador de catálogo.
 - Tipografías Archivo y JetBrains Mono (Google Fonts, licencia OFL).
 - Herramientas de desarrollo: TypeScript, Wrangler, Vitest y `standardwebhooks` (solo en pruebas).
 - Se usó IA (Claude) para escribir código y textos.

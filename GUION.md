@@ -58,13 +58,13 @@ Las escenas 1, 3, 5 y 6 son iguales en las dos.
 
 **Voz:** "El servicio puede ser una consulta, una cita o, como aquí, una conversación con un agente de IA. El vale abre la sesión una sola vez. Si alguien intenta usarlo de nuevo, el sistema lo rechaza."
 
-## Escena 5 — Sirve para cualquier servicio (2:15–2:42)
+## Escena 5 — Todo lo que vendes puede ser un vale (2:15–2:45)
 
-**Pantalla:** el catálogo del panel con más plantillas: "Consulta médica — $650", "10 viajes — $180", "10 consultas de IA — $50". Luego, una tarjeta con los tres niveles de integración: enlace o QR · botón en tu sitio · API con webhooks.
+**Pantalla:** en **Negocio → Importar catálogo** se arrastra `catalogo-refacciones-demo.xlsx` (12 piezas: nombre, número de parte, compatible con, precio). Aparece la vista previa: "12 de 12 filas listas", con las columnas ya emparejadas. Se pulsa **Crear 12 vales**. Luego **Ver todo el catálogo**: cada pieza con su botón "Comprar con CoDi". Si da tiempo, se canjea una: la pantalla dice "Entregar: Balatas delanteras cerámicas" con su número de parte.
 
-**Voz:** "La misma herramienta sirve para una clínica, un transporte o una empresa que vende servicios de IA. Desde un enlace sin programar hasta una integración completa con su sistema."
+**Voz:** "Y si lo piensas, todo lo que vendes puede ser un vale: una pieza, una consulta, una cita. Sube tu catálogo en Excel y cada artículo ya se cobra con CoDi y se entrega una sola vez."
 
-## Escena 6 — Cierre (2:42–2:57)
+## Escena 6 — Cierre (2:45–2:57)
 
 **Pantalla:** logo y lema.
 
@@ -77,6 +77,6 @@ Las escenas 1, 3, 5 y 6 son iguales en las dos.
 - Escenas 2 y 4 siempre de la misma versión (A con A, B con B).
 - Palabras a evitar en pantalla y voz: "cripto", "blockchain", "token", "ZK". La versión de hoy no afirma privacidad.
 - "CoDi" siempre como forma de pago ("paga con CoDi"), nunca como marca propia.
-- El pago de la demo es real: $0.01 MXN a la cuenta bancaria de pruebas (no se devuelve).
+- Si el pago se graba con **Simular pago**, el video lo dice: en pantalla o en voz, "pago simulado". El registro de eventos ya lo marca así.
 - Grabar con el registro de eventos visible: el jurado califica con 30% el uso de CoDi y la API de Pey.
 - Versión B: datos de cobranza ficticios, conversación en el navegador, sin llamadas telefónicas reales.

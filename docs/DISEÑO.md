@@ -18,6 +18,7 @@ Sirve para cualquier servicio con precio fijo que se entrega una vez:
 | Clínica | Una consulta | La clínica, con su llave |
 | Transporte | Un viaje | El chofer o el torniquete |
 | Escuela | Un examen o un taller | La escuela |
+| Tienda o refaccionaria con catálogo | Cada artículo, importado de su Excel | El mostrador, al entregar la pieza |
 | Servicio en línea o de IA | Una consulta, una descarga, una conversación con un agente | Autoservicio: el sistema entrega al canjear |
 
 **Gobierno y programas de bienestar.** Un programa puede emitir vales para un servicio concreto (una consulta médica, una despensa, un traslado) en vez de transferir dinero:
@@ -101,3 +102,5 @@ Publicar las raíces y los nullifiers en un registro público (por ejemplo, un c
 2. Límite de intentos en las rutas públicas.
 3. Vales ligados a una persona (opcional por plantilla) y recuperación.
 4. Esquema `zk1` y registro público de raíces y nullifiers.
+5. Límite de existencias por vale de entrega, para no vender más piezas de las que hay.
+6. Conexión directa con el sistema del negocio (punto de venta, CRM o tienda en línea) para mantener el catálogo y los precios sincronizados, en lugar de subir un Excel.
